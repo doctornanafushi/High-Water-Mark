@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>High-Water Mark — Dashboard</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --paper: #fffdf8; --ink: #1d2433; --muted: #6b7280; --line: #e4ded2;
+    --water: #1f6f8b; --water-soft: #d7ebf1;
+    --paid: #2f855a; --paid-soft: #dcefe3;
+    --locked: #b7791f; --locked-soft: #f6ead2;
+    --returned: #6b5b95; --returned-soft: #e8e3f3;
+    --reject: #b83232; --reject-soft: #f6dddd;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans JP", "Hiragino Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.55; }
+  header { padding: 22px 32px 18px; border-bottom: 1px solid var(--line); background: var(--paper);
+    display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .01em; }
+  header h1 small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: .04em; }
+  .meta { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-left: auto; align-items: center; }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; background: var(--paid); }
+  .dot.off { background: var(--reject); }
+  nav { display: flex; gap: 6px; padding: 12px 32px 0; flex-wrap: wrap; }
+  nav button { border: 1px solid var(--line); background: var(--paper); padding: 7px 14px; border-radius: 999px; cursor: pointer;
+    font: inherit; color: var(--ink); }
+  nav button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  main { padding: 20px 32px 48px; display: grid; gap: 22px; }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  section h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: baseline; gap: 10px; }
+  section h2 small { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 14px; background: #fff; }
+  .card h3 { margin: 0 0 2px; font-size: 13px; }
+  .card .addr { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .big { font-size: 26px; font-weight: 700; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
+  .big span { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--water-soft); margin: 8px 0; }
+  .bar i { display: block; height: 100%; }
+  .legend { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .legend .k::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+  .k.paid::before { background: var(--paid); } .k.locked::before { background: var(--locked); }
+  .k.returned::before { background: var(--returned); } .k.avail::before { background: var(--water-soft); border: 1px solid var(--water); }
+  .rules { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; } th.num { text-align: right; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chip.claimed, .chip.ADVANCE { background: var(--paid-soft); color: var(--paid); }
+  .chip.pending, .chip.REVIEW { background: var(--locked-soft); color: var(--locked); }
+  .chip.returned { background: var(--returned-soft); color: var(--returned); }
+  .chip.REJECT, .chip.expired { background: var(--reject-soft); color: var(--reject); }
+  a { color: var(--water); text-decoration: none; } a:hover { text-decoration: underline; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--muted); }
+  .reasons { margin: 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
+  .two { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 22px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .map { display: grid; grid-template-columns: 22px repeat(8, 1fr); gap: 3px; font-size: 11px; }
+  .map div { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+  .map .h { color: var(--muted); }
+  .z0 { background: #eef1f2; color: #9aa4ab; } .z1 { background: #cfe4ec; } .z2 { background: #8fc1d4; }
+  .z3 { background: #4f97b3; color: #fff; } .z4 { background: #1f6f8b; color: #fff; } .z5 { background: #123f52; color: #fff; }
+  .maplegend { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 11px; color: var(--muted); }
+  .maplegend span { display: inline-flex; align-items: center; gap: 4px; }
+  .maplegend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+  button.act { border: 0; background: var(--water); color: #fff; padding: 8px 14px; border-radius: 6px; cursor: pointer; font: inherit; font-weight: 600; }
+  button.act:disabled { opacity: .5; cursor: wait; }
+  #klog { margin-top: 10px; font-size: 12px; }
+  .hide { display: none; }
+  .flow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .flow .chip { font-weight: 500; }
+</style>
+</head>
+<body>
+<header>
+  <h1>High-Water Mark<small>給付の最高点は、水位の最高点で決まる ／ 期限付き災害支援 — ドナー・管理者ダッシュボード（XRPL Testnet / 模擬データ）</small></h1>
+  <div class="meta">
+    <span><span id="livedot" class="dot"></span><b id="live">—</b></span>
+    <span>災害ID <b id="disaster">—</b></span>
+    <span>ゾーンスコアのハッシュ <b class="mono" id="zhash">—</b></span>
+    <span>更新 <b id="updated">—</b></span>
+  </div>
+</header>
+
+<nav id="tabs"></nav>
+
+<main>
+  <section>
+    <h2>プログラム別の資金 <small>プール残高はTestnetから直接読み込み</small></h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section>
+    <h2>エスクロー <small id="escsub">1件ずつ、作成元（ドナーのプログラム口座）・受取人・期限が固定されている</small></h2>
+    <table>
+      <thead><tr><th>受取人（申請ID）</th><th>プログラム</th><th>種類</th><th>区分</th><th class="num">金額</th><th>状態</th><th>取引</th></tr></thead>
+      <tbody id="escrows"></tbody>
+    </table>
+  </section>
+
+  <section id="perbenef">
+    <h2>受取人ごとの内訳 <small>同じ人に、どのドナーからいくら届いたか</small></h2>
+    <table>
+      <thead><tr><th>受取人</th><th>口座</th><th>ドナー別の受け取り</th><th class="num">受け取り合計</th><th class="num">エスクロー中</th><th class="num">返還</th></tr></thead>
+      <tbody id="benef"></tbody>
+    </table>
+  </section>
+
+  <div class="two admin-only">
+    <section>
+      <h2>ゾーン別の被害区分 <small>衛星SAR・水理モデル・住民報告を統合</small></h2>
+      <div class="map" id="map"></div>
+      <div class="maplegend">
+        <span><i class="z5"></i>全壊</span><span><i class="z4"></i>大規模半壊</span><span><i class="z3"></i>中規模半壊</span>
+        <span><i class="z2"></i>半壊</span><span><i class="z1"></i>床下浸水</span><span><i class="z0"></i>浸水なし</span>
+      </div>
+    </section>
+    <section>
+      <h2>受給資格の判定 <small>ID照合 × ゾーン × 写真AI（境目は5モデルの陪審）</small></h2>
+      <table>
+        <thead><tr><th>申請</th><th>判定</th><th>先払い</th><th>理由</th></tr></thead>
+        <tbody id="decisions"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="admin-only">
+    <h2>失効と返還 <small>期限を過ぎた未請求エスクローを、作成元のプログラム口座へ返す（誰が実行しても返還先は変わらない）</small></h2>
+    <button class="act" id="keeper">キーパーを実行</button>
+    <div id="klog"></div>
+    <h2 style="margin-top:18px">返還請求リスト <small>本認定が仮認定より軽く、先払いが総額を超えた分（チェーン外の手続きで回収）</small></h2>
+    <table>
+      <thead><tr><th>申請ID</th><th>プログラム</th><th class="num">払いすぎ</th><th>理由</th></tr></thead>
+      <tbody id="clawback"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+const CAT = { ZENKAI: "全壊", DAIKIBO: "大規模半壊", CHUKIBO: "中規模半壊", HANKAI: "半壊", ICHIBU: "一部損壊", NONE: "被害なし" };
+const CAT_LEVEL = { ZENKAI: 5, DAIKIBO: 4, CHUKIBO: 3, HANKAI: 2, ICHIBU: 1, NONE: 0 };
+const DEC = { ADVANCE: "先払い", REVIEW: "要確認", REJECT: "却下" };
+const ST = { claimed: "受け取り済み", pending: "未請求", returned: "返還済み" };
+const KIND = { advance: "先払い", remaining: "後払い" };
+let S = null, view = "admin";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const n = (x) => (Math.round(x * 100) / 100).toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "—");
+const tx = (h, label) => (h ? `<a target="_blank" rel="noopener" href="${S.explorer}${esc(h)}">${label}</a>` : "");
+const progName = (k) => S.programs.find((p) => p.key === k)?.name ?? k;
+const fmtLeft = (s) => (s <= 0 ? "期限切れ" : s < 3600 ? `残り ${Math.floor(s / 60)}分${s % 60}秒` : `残り ${Math.floor(s / 3600)}時間`);
+
+function tabs() {
+  const t = [["admin", "管理者（自治体）"], ...S.programs.map((p) => [p.key, `ドナー：${p.name.split("（")[0]}`])];
+  document.getElementById("tabs").innerHTML = t.map(([k, l]) => `<button data-v="${k}" class="${k === view ? "on" : ""}">${esc(l)}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { view = b.dataset.v; render(); }));
+}
+
+function render() {
+  if (!S) return;
+  tabs();
+  document.getElementById("live").textContent = S.live ? "Testnet 接続中" : "オフライン（記録から計算）";
+  document.getElementById("livedot").className = "dot" + (S.live ? "" : " off");
+  document.getElementById("disaster").textContent = S.disasterId;
+  document.getElementById("zhash").textContent = S.zoneHash ? S.zoneHash.slice(0, 12) + "…" : "—";
+  document.getElementById("updated").textContent = new Date().toLocaleTimeString("ja-JP");
+  document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hide", view !== "admin"));
+
+  const progs = view === "admin" ? S.programs : S.programs.filter((p) => p.key === view);
+  document.getElementById("cards").innerHTML = progs.map((p) => {
+    const total = Math.max(p.pool, p.balance + p.paid + p.locked) || 1;
+    const avail = Math.max(p.balance, 0);
+    const r = p.rules;
+    const amounts = Object.entries(r.amounts).map(([k, v]) => `${CAT[k]} ${v}`).join(" / ");
+    const extra = [
+      `${CAT[r.min_category]}以上が対象`,
+      `先払い上限 ${r.advance_ratio_max * 100}%`,
+      r.single_household_factor && r.single_household_factor !== 1 ? `単身世帯 ×${r.single_household_factor}` : null,
+      r.repeat_bonus_ratio ? `繰り返し被災 +${r.repeat_bonus_ratio * 100}%` : null,
+      r.household_cap ? `世帯上限 ${r.household_cap}` : null,
+    ].filter(Boolean).join("・");
+    return `<div class="card">
+      <h3>${esc(p.name)}</h3>
+      <div class="addr">${p.address ? `<a target="_blank" rel="noopener" href="${S.explorer.replace("transactions/", "accounts/")}${p.address}">${short(p.address)}</a>` : "未作成"} ・マルチシグ（ドナー＋自治体）</div>
+      <div class="big">${n(p.balance)} <span>RLUSD 残高 / 当初 ${n(p.pool)}</span></div>
+      <div class="bar">
+        <i style="width:${(p.paid / total) * 100}%;background:var(--paid)"></i>
+        <i style="width:${(p.locked / total) * 100}%;background:var(--locked)"></i>
+        <i style="width:${(avail / total) * 100}%;background:var(--water-soft)"></i>
+      </div>
+      <div class="legend">
+        <span class="k paid">給付済み</span><b>${n(p.paid)}</b>
+        <span class="k locked">エスクロー中（未請求）</span><b>${n(p.locked)}</b>
+        <span class="k returned">期限切れで返還</span><b>${n(p.returned)}</b>
+        <span class="k avail">使える残高</span><b>${n(avail)}</b>
+      </div>
+      <div class="rules">${esc(amounts)}<br>${esc(extra)}</div>
+    </div>`;
+  }).join("");
+
+  const escs = S.escrows.filter((e) => view === "admin" || e.program === view)
+    .sort((a, b) => a.claimId.localeCompare(b.claimId) || a.program.localeCompare(b.program) || a.kind.localeCompare(b.kind));
+  document.getElementById("escsub").textContent = view === "admin"
+    ? "1件ずつ、作成元（ドナーのプログラム口座）・受取人・期限が固定されている"
+    : "このドナーの資金がどこへ行ったか（他のドナーの資金とは混ざらない）";
+  document.getElementById("escrows").innerHTML = escs.length ? escs.map((e) => {
+    const st = e.status === "pending" && e.secondsLeft <= 0 ? "expired" : e.status;
+    const label = e.status === "pending" ? `${ST.pending}・${fmtLeft(e.secondsLeft)}` : ST[e.status];
+    return `<tr>
+      <td>${esc(e.claimId)}<div class="mono muted">${short(e.destination)}</div></td>
+      <td>${esc(progName(e.program).split("（")[0])}</td>
+      <td>${KIND[e.kind] ?? esc(e.kind)}</td>
+      <td>${CAT[e.category] ?? esc(e.category)}</td>
+      <td class="num">${n(e.amount)}</td>
+      <td><span class="chip ${st}">${esc(label)}</span></td>
+      <td>${tx(e.createTx, "作成")}${e.closeTx ? " ・ " + tx(e.closeTx, e.status === "returned" ? "返還" : "受け取り") : ""}</td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="7" class="muted">まだエスクローはありません</td></tr>`;
+
+  const by = {};
+  for (const e of escs) {
+    const b = (by[e.claimId] ??= { addr: e.destination, per: {}, paid: 0, locked: 0, returned: 0 });
+    if (e.status === "claimed") { b.paid += e.amount; b.per[e.program] = (b.per[e.program] ?? 0) + e.amount; }
+    if (e.status === "pending") b.locked += e.amount;
+    if (e.status === "returned") b.returned += e.amount;
+  }
+  document.getElementById("benef").innerHTML = Object.entries(by).map(([id, b]) => `<tr>
+    <td>${esc(id)}</td><td class="mono">${short(b.addr)}</td>
+    <td><div class="flow">${Object.entries(b.per).map(([k, v]) => `<span class="chip claimed">${esc(progName(k).split("（")[0])} ${n(v)}</span>`).join("") || '<span class="muted">—</span>'}</div></td>
+    <td class="num"><b>${n(b.paid)}</b></td><td class="num">${n(b.locked)}</td><td class="num">${n(b.returned)}</td>
+  </tr>`).join("") || `<tr><td colspan="6" class="muted">—</td></tr>`;
+
+  if (view === "admin") {
+    const z = {};
+    for (const c of S.zones) z[c.id] = c;
+    let html = "<div></div>" + Array.from({ length: 8 }, (_, c) => `<div class="h">${c}</div>`).join("");
+    for (let r = 0; r < 8; r++) {
+      html += `<div class="h">${r}</div>`;
+      for (let c = 0; c < 8; c++) {
+        const cell = z[`Z-${r}-${c}`];
+        const lvl = !cell ? 0 : cell.fused_floor_depth_cm > 0 ? CAT_LEVEL[cell.category] : cell.model_ground_depth_cm > 0 ? 1 : 0;
+        const tip = cell ? `${cell.id} 床上 ${cell.fused_floor_depth_cm}cm / SAR ${cell.sar_flood_frac} / 一致 ${cell.agree}` : "";
+        html += `<div class="z${lvl}" title="${esc(tip)}">${cell && cell.report_count ? "●" : ""}</div>`;
+      }
+    }
+    document.getElementById("map").innerHTML = html;
+
+    document.getElementById("decisions").innerHTML = S.decisions.map((d) => `<tr>
+      <td>${esc(d.label)}<div class="mono muted">${esc(d.claimId)}${d.zone ? " ・ " + esc(d.zone) : ""}</div></td>
+      <td><span class="chip ${d.decision}">${DEC[d.decision]}</span></td>
+      <td>${d.decision === "ADVANCE" ? `${d.ratio * 100}%（${CAT[d.advanceCategory]}基準）` : "—"}</td>
+      <td><ul class="reasons">${(d.reasons || []).map((r) => `<li>${esc(r)}</li>`).join("") || "<li>3つの情報源が一致</li>"}</ul></td>
+    </tr>`).join("");
+
+    document.getElementById("clawback").innerHTML = S.clawback.length
+      ? S.clawback.map((c) => `<tr><td>${esc(c.claimId)}</td><td>${esc(progName(c.program).split("（")[0])}</td><td class="num">${n(c.overpaid)}</td><td>${esc(c.reason)}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="muted">なし</td></tr>`;
+  }
+}
+
+async function load() {
+  try { S = await (await fetch("/api/state")).json(); render(); } catch (e) { console.error(e); }
+}
+
+document.getElementById("keeper").onclick = async (ev) => {
+  const b = ev.target; b.disabled = true; b.textContent = "実行中…";
+  try {
+    const r = await (await fetch("/api/keeper", { method: "POST" })).json();
+    document.getElementById("klog").innerHTML = r.error ? `<span class="chip REJECT">${esc(r.error)}</span>`
+      : (r.logs.length ? r.logs.map((l) => `<div><span class="chip ${l.action === "returned" ? "returned" : l.action === "failed" ? "REJECT" : "pending"}">${esc(l.action)}</span> ${esc(l.id)} — ${esc(l.detail)} ${l.tx ? tx(l.tx, "取引") : ""}</div>`).join("") : '<span class="muted">未請求のエスクローはありません</span>');
+  } finally { b.disabled = false; b.textContent = "キーパーを実行"; load(); }
+};
+
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>

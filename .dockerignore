@@ -1,0 +1,9 @@
+node_modules
+.env
+.wallets.json
+backups
+oracle
+data/escrows.json
+data/eligibility.json
+data/clawback.json
+*.zip

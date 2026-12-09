@@ -1,0 +1,57 @@
+{
+  "note": "金額は模擬RLUSD（デモでは 1 RLUSD = 1万円 相当として扱う）。プール額は 国 > 県 > 市 > 海外NGO",
+  "programs": [
+    {
+      "key": "national",
+      "name": "国（被災者生活再建支援・国庫補助分）",
+      "signer": "donor",
+      "pool": 1000,
+      "min_category": "CHUKIBO",
+      "amounts": { "ZENKAI": 150, "DAIKIBO": 125, "CHUKIBO": 50 },
+      "single_household_factor": 0.75,
+      "repeat_bonus_ratio": 0,
+      "household_cap": 150,
+      "advance_ratio_max": 0.3,
+      "advance_valid_sec": 600
+    },
+    {
+      "key": "prefecture",
+      "name": "県（被災者生活再建支援基金）",
+      "signer": "donor_pref",
+      "pool": 600,
+      "min_category": "HANKAI",
+      "amounts": { "ZENKAI": 100, "DAIKIBO": 80, "CHUKIBO": 50, "HANKAI": 30 },
+      "single_household_factor": 0.75,
+      "repeat_bonus_ratio": 0,
+      "household_cap": 100,
+      "advance_ratio_max": 0.3,
+      "advance_valid_sec": 600
+    },
+    {
+      "key": "city",
+      "name": "かわべ市（市独自の見舞金）",
+      "signer": "donor_city",
+      "pool": 300,
+      "min_category": "HANKAI",
+      "amounts": { "ZENKAI": 30, "DAIKIBO": 30, "CHUKIBO": 20, "HANKAI": 10 },
+      "single_household_factor": 1,
+      "repeat_bonus_ratio": 0.2,
+      "household_cap": 35,
+      "advance_ratio_max": 0.4,
+      "advance_valid_sec": 600
+    },
+    {
+      "key": "ngo",
+      "name": "海外NGO（緊急生活支援）",
+      "signer": "donor_ngo",
+      "pool": 200,
+      "min_category": "HANKAI",
+      "amounts": { "ZENKAI": 50, "DAIKIBO": 40, "CHUKIBO": 30, "HANKAI": 20 },
+      "single_household_factor": 1,
+      "repeat_bonus_ratio": 0.1,
+      "household_cap": 60,
+      "advance_ratio_max": 0.5,
+      "advance_valid_sec": 600
+    }
+  ]
+}

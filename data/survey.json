@@ -1,0 +1,7 @@
+{
+  "note": "市の現地調査（本調査）の結果。区分は内閣府の基準。架空のデータ",
+  "results": [
+    { "claimId": "MOCK-0001", "final_category": "ZENKAI", "memo": "床上1.9mの水跡を確認" },
+    { "claimId": "MOCK-0003", "final_category": "ICHIBU", "memo": "床下浸水にとどまる（仮認定より軽い）" }
+  ]
+}

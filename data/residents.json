@@ -1,0 +1,47 @@
+[
+  {
+    "id": "MOCK-0001",
+    "name": "川辺 一郎（架空）",
+    "address": "かわべ市中町2-2-1",
+    "cell": "Z-2-2",
+    "household": 3,
+    "building": "wood_2f",
+    "wallet": "victim"
+  },
+  {
+    "id": "MOCK-0002",
+    "name": "川辺 花子（架空）",
+    "address": "かわべ市中町2-3-5",
+    "cell": "Z-2-3",
+    "household": 2,
+    "building": "wood_2f",
+    "wallet": null
+  },
+  {
+    "id": "MOCK-0003",
+    "name": "堤 次郎（架空）",
+    "address": "かわべ市東町3-4-2",
+    "cell": "Z-3-4",
+    "household": 1,
+    "building": "wood_1f",
+    "wallet": null
+  },
+  {
+    "id": "MOCK-0004",
+    "name": "丘上 三郎（架空）",
+    "address": "かわべ市丘町0-6-8",
+    "cell": "Z-0-6",
+    "household": 4,
+    "building": "wood_2f",
+    "wallet": null
+  },
+  {
+    "id": "MOCK-0005",
+    "name": "中野 四郎（架空）",
+    "address": "かわべ市中町4-4-3",
+    "cell": "Z-4-4",
+    "household": 2,
+    "building": "rc_5f",
+    "wallet": null
+  }
+]

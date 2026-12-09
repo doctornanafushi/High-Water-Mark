@@ -1,0 +1,40 @@
+{
+  "name": "high-water-mark",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "tsx src/01_setup.ts",
+    "finish": "tsx src/02_escrow_finish.ts",
+    "cancel": "tsx src/03_escrow_cancel.ts",
+    "typecheck": "tsc --noEmit",
+    "token-setup": "tsx src/04_token_setup.ts",
+    "token-escrow": "tsx src/05_token_escrow.ts",
+    "multisig-setup": "tsx src/06_multisig_setup.ts",
+    "multisig-escrow": "tsx src/07_multisig_escrow.ts",
+    "judge": "tsx src/oracle/judge-one.ts",
+    "evaluate": "tsx src/oracle/evaluate.ts",
+    "credential": "tsx src/08_credential.ts",
+    "mock-data": "tsx src/eligibility/generate-mock.ts",
+    "eligibility": "tsx src/09_eligibility.ts",
+    "programs-setup": "tsx src/10_programs_setup.ts",
+    "advance": "tsx src/11_advance.ts",
+    "keeper": "tsx src/12_keeper.ts",
+    "final": "tsx src/13_final.ts",
+    "jury": "tsx src/oracle/jury.ts",
+    "jury-weights": "tsx src/oracle/jury-vote.ts",
+    "dashboard": "tsx src/dashboard/server.ts",
+    "demo": "tsx src/demo.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@google/genai": "^3.7.0",
+    "xrpl": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "description": "Programmable, time-bound disaster relief on the XRP Ledger (XRPL Hackathon at Blockchain Kaigi 2026)"
+}

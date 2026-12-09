@@ -1,0 +1,14 @@
+node_modules/
+.wallets.json
+.env
+# 写真は著作権があるのでリポジトリに含めない
+oracle/images/*
+!oracle/images/.gitkeep
+oracle/results-*.csv
+oracle/cache-*.json
+# 秘密の値を含むので絶対に公開しない
+data/escrows.json
+data/clawback.json
+oracle/jury-votes.csv
+backups/
+data/eligibility.json

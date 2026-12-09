@@ -1,0 +1,38 @@
+[
+  {
+    "id": "R-01",
+    "cell": "Z-2-2",
+    "floor_depth_cm": 150,
+    "confidence": 0.85
+  },
+  {
+    "id": "R-02",
+    "cell": "Z-2-3",
+    "floor_depth_cm": 120,
+    "confidence": 0.8
+  },
+  {
+    "id": "R-03",
+    "cell": "Z-3-3",
+    "floor_depth_cm": 80,
+    "confidence": 0.8
+  },
+  {
+    "id": "R-04",
+    "cell": "Z-3-4",
+    "floor_depth_cm": 60,
+    "confidence": 0.7
+  },
+  {
+    "id": "R-05",
+    "cell": "Z-4-4",
+    "floor_depth_cm": 30,
+    "confidence": 0.6
+  },
+  {
+    "id": "R-06",
+    "cell": "Z-5-5",
+    "floor_depth_cm": 0,
+    "confidence": 0.8
+  }
+]
