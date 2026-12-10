@@ -11,7 +11,7 @@ Programmable, time-bound disaster relief on the XRP Ledger — built around Japa
 > 国・県・市・海外NGOの4つの資金をそれぞれのエスクローで被災者に届ける。請求されなかった資金は期限で失効し、拠出元に自動で戻る。
 
 XRPL Hackathon at Blockchain Kaigi 2026 — theme: *Expiring Aid for Disaster Relief* (river-flood scenario).
-**Demo video (4:46):** [docs/demo.mp4](docs/demo.mp4) — recorded on real Testnet RLUSD, with one live expiry and return.
+**Demo video (4:46):** [Watch on YouTube](https://youtu.be/QhLPNy0a-zU) · file in repo: [docs/demo.mp4](docs/demo.mp4) — recorded on real Testnet RLUSD, with one live expiry and return.
 
 ---
 
