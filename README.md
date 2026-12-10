@@ -130,6 +130,16 @@ Victim A is a three-person household that already holds a final credential from 
 
 ## Damage oracle & AI evaluation (preliminary, 15 photos)
 
+**Who decides what.** The AI never decides who deserves aid. It only helps establish one measurable fact; Japan's own rules do the rest.
+
+| Step | Question | Decided by | Code |
+|---|---|---|---|
+| 1. Fact | How deep is the water above the floor? | Photo AI. If one model cannot settle it, a **5-model jury**: each model's vote is weighted by its measured accuracy p, w = ln(p / (1 − p)) (Nitzan–Paroush rule). Close votes (S between 0.45 and 0.55) go to a human. | `oracle/schema.ts`, `oracle/jury-vote.ts`, `eligibility/decide.ts` |
+| 2. Category | Fully destroyed, large-scale half, …? | Japan's Cabinet Office flood-depth criteria, written as code | `oracle/schema.ts` (`categoryFromDepth`) |
+| 3. Amount | How much does each donor pay? | Each donor's rules, modelled on Japan's livelihood-reconstruction support payment (single households ×3/4); hash recorded on-ledger | `rules/engine.ts`, `data/programs.json` |
+
+Any single model, however strong, can be wrong on some photo. The jury rule is a guardrail: it turns several fallible votes into one decision weighted by measured skill, so one model's mistake cannot become a payment on its own. The weights come from only 15 photos, so they are preliminary.
+
 - The model only reports **measurements** (depth above floor, range, confidence, reference objects). The **category is decided by code** following the Cabinet Office flood-depth criteria (≥180 cm fully destroyed, 100–180 large-scale half, 50–100 medium-scale half, <50 half, below-floor partial).
 - Single model (Gemini 3.8 Flash): category match 80%, advance-overpayment-safe 93%, non-flood photos detected 4/4.
 - **5-model jury** (Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite, Gemma 4 31B, Claude Sonnet 5.5) with Nitzan–Paroush log-odds weights: 13/15 decided correctly, 2/15 sent to human review, **0 automatic errors**.
