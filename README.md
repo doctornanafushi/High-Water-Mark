@@ -140,6 +140,38 @@ Victim A is a three-person household that already holds a final credential from 
 
 Any single model, however strong, can be wrong on some photo. The jury rule is a guardrail: it turns several fallible votes into one decision weighted by measured skill, so one model's mistake cannot become a payment on its own. The weights come from only 15 photos, so they are preliminary.
 
+### The jury: a Nitzan–Paroush weighted vote
+
+Any model, however good, can get a photo wrong. So for borderline photos we ask five models and treat each one's measured accuracy as its *skill*: a more reliable model gets a larger vote.
+
+Each model $i$ answers the yes/no question "is the water above the floor?" with $x_i = +1$ (yes) or $x_i = -1$ (no), and has accuracy $p_i$, measured on our labelled photos. Nitzan and Paroush (1982) showed that, when the voters' errors are independent, the decision most likely to be correct is
+
+$$
+\text{above floor} \iff \sum_i w_i x_i > 0, \qquad w_i = \ln\frac{p_i}{1 - p_i}
+$$
+
+The weight is the log-odds of the model being right: a coin-flip model ($p = 0.5$) gets weight 0, and models with $p \le 0.5$ are left out.
+
+In the code we write votes as $y_i \in \{1, 0\}$ and normalise the weights. With $x_i = 2y_i - 1$ and $\hat w_i = w_i / \sum_j w_j$, the same rule becomes
+
+$$
+S = \sum_i \hat w_i \, y_i > 0.5
+$$
+
+so $S$ is the share of the jury's total skill that says "above floor". Instead of a hard cut at 0.5 we add a **review band**: $S > 0.55$ → above floor, $S < 0.45$ → below floor, $0.45 \le S \le 0.55$ → a human decides.
+
+| Model | Correct (of 15) | $p$ | $w = \ln\frac{p}{1-p}$ | $\hat w$ |
+|---|---|---|---|---|
+| Gemini 3.8 Flash | 14 | 0.933 | 2.639 | 0.298 |
+| Gemini 3.6 Flash | 11 | 0.733 | 1.012 | 0.114 |
+| Gemini 3.5 Flash-Lite | 13 | 0.867 | 1.872 | 0.211 |
+| Gemma 4 31B | 10 | 0.667 | 0.693 | 0.078 |
+| Claude Sonnet 5.5 | 14 | 0.933 | 2.639 | 0.298 |
+
+Example (case I in the demo): votes $y = (1, 1, 0, 1, 1)$ give $S = 1 - 0.211 = 0.789 > 0.55$, so the photo counts as above floor and an advance is allowed. In case H the votes give $S = 0.491$, inside the band, so a human decides. Weights: `data/jury-weights.json`; code: `src/oracle/jury-vote.ts`.
+
+The rule is optimal only if errors are independent. Ours were not: Gemini 3.6 Flash and Gemma 4 were wrong together on 26.7% of photos versus 8.9% expected. That is why the observed accuracy (93.3%) is below the theoretical 97.9%, and why we mix vendors and keep the review band.
+
 - The model only reports **measurements** (depth above floor, range, confidence, reference objects). The **category is decided by code** following the Cabinet Office flood-depth criteria (≥180 cm fully destroyed, 100–180 large-scale half, 50–100 medium-scale half, <50 half, below-floor partial).
 - Single model (Gemini 3.8 Flash): category match 80%, advance-overpayment-safe 93%, non-flood photos detected 4/4.
 - **5-model jury** (Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite, Gemma 4 31B, Claude Sonnet 5.5) with Nitzan–Paroush log-odds weights: 13/15 decided correctly, 2/15 sent to human review, **0 automatic errors**.
