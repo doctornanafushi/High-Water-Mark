@@ -82,6 +82,7 @@
   <h1>High-Water Mark<small>給付の最高点は、水位の最高点で決まる ／ 期限付き災害支援 — ドナー・管理者ダッシュボード（XRPL Testnet / 模擬データ）</small></h1>
   <div class="meta">
     <span><span id="livedot" class="dot"></span><b id="live">—</b></span>
+    <span>決済 <b id="rlusd">—</b></span>
     <span>災害ID <b id="disaster">—</b></span>
     <span>ゾーンスコアのハッシュ <b class="mono" id="zhash">—</b></span>
     <span>更新 <b id="updated">—</b></span>
@@ -169,6 +170,7 @@ function render() {
   document.getElementById("live").textContent = S.live ? "Testnet 接続中" : "オフライン（記録から計算）";
   document.getElementById("livedot").className = "dot" + (S.live ? "" : " off");
   document.getElementById("disaster").textContent = S.disasterId;
+  document.getElementById("rlusd").textContent = S.rlusd || "—";
   document.getElementById("zhash").textContent = S.zoneHash ? S.zoneHash.slice(0, 12) + "…" : "—";
   document.getElementById("updated").textContent = new Date().toLocaleTimeString("ja-JP");
   document.querySelectorAll(".admin-only").forEach((el) => el.classList.toggle("hide", view !== "admin"));

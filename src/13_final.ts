@@ -15,7 +15,7 @@ import { type EscrowCreate, type EscrowFinish, type Wallet } from "xrpl";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, EXPLORER } from "./common.js";
 import { makeCondition } from "./condition.js";
-import { tokenAmount, tokenBalance } from "./token.js";
+import { tokenAmount, tokenBalance , rlusdIssuer } from "./token.js";
 import { submitMultisigned } from "./multisig.js";
 import { issueRisai, acceptRisai, revokeRisai, listRisai, resultCode } from "./credential.js";
 import { loadPrograms, entitlement } from "./rules/engine.js";
@@ -28,7 +28,7 @@ const REMAINING_VALID_SEC = Number(process.env.REMAINING_VALID_SEC ?? 900);
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 const client = await connect();
-const issuer = loadWallet("issuer");
+const issuer = { address: rlusdIssuer() };
 const municipal = loadWallet("municipal");
 const programs = loadPrograms();
 const disasterId = JSON.parse(readFileSync("data/eligibility.json", "utf8")).disasterId as string;

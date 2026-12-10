@@ -45,6 +45,27 @@ Flood ─▶ oracle + ID check ─▶ PROVISIONAL credential ─▶ advance (min
 - Advance = `min(confidence ratio, donor cap) × amount(lower-bound category)` — computed on the **lower bound** of the estimate, so the advance does not overpay even if the final survey downgrades the house by one category.
 - All four donors read **the same on-chain credential**: one survey by the municipality, no triple inspection by state/prefecture/city, no PII on-chain (only addresses, category and a record hash).
 
+## Recorded run on real Testnet RLUSD
+
+The demo video was recorded on **real Testnet RLUSD** (issuer `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`, amounts scaled to 1/25). Every step can be checked on the ledger:
+
+| Step | Transaction | Explorer |
+|---|---|---|
+| Faucet: 100 RLUSD to the treasury | `Payment` | [25BC575178…](https://testnet.xrpl.org/transactions/25BC575178CF216E5C943DAF864F24C91BF064BB72E6E0B2B0F316F907939F63) |
+| Layer 1: zone-score hash anchored by the oracle (Memo) | `AccountSet` | [94D7C23491…](https://testnet.xrpl.org/transactions/94D7C23491B958799566CD8FC1E8C14F0054CC983F466D5D136495052FD93D44) |
+| Layer 3: prefecture program account, SignerList (donor + municipality, quorum 2) | `SignerListSet` | [DA327BEF37…](https://testnet.xrpl.org/transactions/DA327BEF3797164EDB4C261BFFE133A1F582D2004E3E787DDD1265900646AE0E) |
+| Layer 3: prefecture program account, master key disabled | `AccountSet` | [C8792D7BFB…](https://testnet.xrpl.org/transactions/C8792D7BFBB62BDD93E740A606857B29DF1B6B5A3C096B0532C95106928EE9B7) |
+| Layer 2: victim A, national advance escrow (1.5 RLUSD) | `EscrowCreate` | [19CA62B471…](https://testnet.xrpl.org/transactions/19CA62B471CF80638DB4C3FE94F59F913A9D0DE424DBDB0A4D7C576B178F2EBD) |
+| Layer 2: victim A claims the national advance | `EscrowFinish` | [0B1018A8FE…](https://testnet.xrpl.org/transactions/0B1018A8FE425AFCFD63A8C6F0BFF6BEBDB10C2393F94B0EA9FF7E2419BA55FD) |
+| Layer 2: victim A, national remaining payout after the final survey (4.5 RLUSD) | `EscrowCreate` | [CD1E6589EA…](https://testnet.xrpl.org/transactions/CD1E6589EA0A6C159F87DCA635D21D05527E8A72D310FEB1DAB7B4C421851D94) |
+| Layer 2: victim A claims the remaining payout | `EscrowFinish` | [78B7D592AA…](https://testnet.xrpl.org/transactions/78B7D592AA79C0E12A8F10157213DA217A437DC8BEDA452BF07FC500234651B2) |
+| Layer 2/3: victim B, prefectural advance escrow (0.27 RLUSD, multisigned) | `EscrowCreate` | [0D3224DA26…](https://testnet.xrpl.org/transactions/0D3224DA26081F7F43F7394CC7637490CAAE45A1066E84A36035289C7F56E1AA) |
+| Layer 4: victim B's prefectural advance expired and returned | `EscrowCancel` | [577F421603…](https://testnet.xrpl.org/transactions/577F421603398215A804ED3669FB4B361904BBA2F33B1A385E9E3F031040004D) |
+| Layer 4: victim B's city advance expired and returned | `EscrowCancel` | [F028839AAB…](https://testnet.xrpl.org/transactions/F028839AABD8D7AA495F2D4BC52185BD552C01700C557027F3140FA6FC6427B6) |
+| Layer 4: victim B's NGO advance expired and returned | `EscrowCancel` | [36938FF1FD…](https://testnet.xrpl.org/transactions/36938FF1FD6BCCBD637FFFBA6EAE8DE8AFFC114DB8D92B764B8A760FD4C5E5A6) |
+
+Victim B's prefectural advance was created at 16:49:12 UTC with `CancelAfter` 16:50:41 UTC and returned at 16:51:12 UTC — during the recording. `npm run verify-evidence` re-checks all of these hashes on Testnet.
+
 ## Quick start
 
 ### Docker (no API keys needed)
@@ -65,6 +86,15 @@ npm run demo             # terminal 2 → full scenario (DEMO_EXPIRY_SEC=90 by d
 ```
 
 Requires Node.js 20+. The demo uses pre-computed AI judgements and jury votes (`data/jury-weights.json`), so it runs without any API key.
+
+### With real Testnet RLUSD
+
+```bash
+npm run treasury          # creates a funding account (.treasury.json) with an RLUSD trust line, prints its address
+# get 100 RLUSD for that address at https://tryrlusd.com (XRPL Testnet)
+npm run dashboard:real    # terminal 1
+npm run demo:real         # terminal 2 — amounts scaled to 1/25 (AMOUNT_SCALE=0.04)
+```
 
 ## What the demo shows
 
@@ -112,7 +142,7 @@ docs/DESIGN.md            assumptions, threat model, production requirements
 
 ## Honest notes
 
-- **Mock RLUSD.** Testnet RLUSD's issuer does not enable `AllowTrustLineLocking`, so token escrow is impossible with it today. We issue a token with the same currency code from our own issuer; switching is a one-line change in `src/token.ts`.
+- **Real Testnet RLUSD or mock RLUSD.** The demo video runs on **real Testnet RLUSD** (issuer `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`, which enables `AllowTrustLineLocking`, so XLS-85 token escrow works). Because the RLUSD faucet gives 100 RLUSD per day, every amount is scaled to 1/25 in that mode (pools: 40 / 24 / 12 / 8 RLUSD). The Docker image uses a mock token with the same currency code from our own issuer, so judges can run it without any manual faucet step; `RLUSD_MODE=real` switches to real RLUSD.
 - **All identities, places and damage data are synthetic.** The city 「かわべ市」 does not exist.
 - The hydraulic model is deliberately simple; flood photos used for evaluation are not included in this repository (copyright).
 - See [`docs/DESIGN.md`](docs/DESIGN.md) for the threat model and what a real deployment would require.

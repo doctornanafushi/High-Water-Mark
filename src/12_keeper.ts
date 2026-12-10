@@ -8,13 +8,13 @@
 //   npm run keeper            … 1回だけ確認
 //   WATCH=1 npm run keeper    … 30秒ごとに確認し続ける（Ctrl+C で終了）
 import { connect, loadWallet, sleep, EXPLORER } from "./common.js";
-import { tokenBalance } from "./token.js";
+import { tokenBalance , rlusdIssuer } from "./token.js";
 import { loadPrograms } from "./rules/engine.js";
 import { runKeeper } from "./keeper-lib.js";
 
 const client = await connect();
 const keeper = loadWallet("municipal");
-const issuer = loadWallet("issuer");
+const issuer = { address: rlusdIssuer() };
 
 async function pools() {
   const parts = [];

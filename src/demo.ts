@@ -15,6 +15,9 @@
 //   DEMO_EXPIRY_SEC … 先払いの期限（秒）。デモでは短くする（既定 90秒）
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { connect } from "./common.js";
+import { isRealRlusd, loadTreasury, tokenBalance, TESTNET_RLUSD_ISSUER } from "./token.js";
+import { loadPrograms, amountScale } from "./rules/engine.js";
 
 const EXPIRY = Number(process.env.DEMO_EXPIRY_SEC ?? 90);
 const env = { ...process.env, ADVANCE_VALID_SEC: String(EXPIRY), REMAINING_VALID_SEC: "900" };
@@ -32,6 +35,19 @@ function run(script: string, extraEnv: Record<string, string> = {}) {
 }
 const sleep = (s: number) => new Promise((res) => setTimeout(res, s * 1000));
 
+// --- 本物のRLUSDなら、先に受け皿口座の残高を確認（足りないまま始めてRLUSDを無駄にしないため）---
+if (isRealRlusd()) {
+  banner("本物のTestnet RLUSDで実行します");
+  const t = loadTreasury();
+  if (!t) { console.error("受け皿口座がありません。先に npm run treasury を実行してください"); process.exit(1); }
+  const need = loadPrograms().reduce((s, p) => s + p.pool, 0);
+  const c = await connect();
+  const have = Number(await tokenBalance(c, t.address, TESTNET_RLUSD_ISSUER));
+  await c.disconnect();
+  console.log(`  受け皿口座 ${t.address}：${have} RLUSD / 必要 ${need} RLUSD（金額は ${amountScale()} 倍に縮小）`);
+  if (have < need) { console.error("  RLUSDが足りません。tryrlusd.com で受け皿口座に入れてから再実行してください"); process.exit(1); }
+}
+
 // --- 0. 退避 ---
 banner("0. 前回の状態を退避");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -44,9 +60,9 @@ for (const f of [".wallets.json", "data/escrows.json", "data/eligibility.json", 
   }
 }
 
-banner("1. 口座の準備（被災者・自治体・ドナー / 模擬RLUSDの発行者）");
+banner(`1. 口座の準備（被災者・自治体・ドナー${isRealRlusd() ? "" : " / 模擬RLUSDの発行者"}）`);
 run("src/01_setup.ts");
-run("src/04_token_setup.ts");
+if (!isRealRlusd()) run("src/04_token_setup.ts"); // 本物のRLUSDでは発行者を作らない
 
 banner("2. 被災者Aに、過去の災害の罹災証明（繰り返し被災した世帯）");
 run("src/08_credential.ts");

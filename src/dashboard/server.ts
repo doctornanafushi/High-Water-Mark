@@ -15,7 +15,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Client } from "xrpl";
 import { connect, loadWallet, hasWallet, EXPLORER } from "../common.js";
-import { tokenBalance } from "../token.js";
+import { tokenBalance, rlusdIssuer, isRealRlusd } from "../token.js";
 import { loadPrograms } from "../rules/engine.js";
 import { loadEscrows } from "../escrow-store.js";
 import { scoreZones } from "../eligibility/zones.js";
@@ -39,7 +39,8 @@ async function state() {
   const escrows = loadEscrows();
   const now = live ? await ledgerTime(live).catch(() => null) : null;
   const nowRipple = now ?? isoTimeToRippleTime(new Date().toISOString());
-  const issuer = hasWallet("issuer") ? loadWallet("issuer").address : null;
+  let issuer: string | null = null;
+  try { issuer = rlusdIssuer(); } catch { issuer = null; }
 
   const progs = [];
   for (const p of programs) {
@@ -65,6 +66,7 @@ async function state() {
 
   return {
     live: !!live && now !== null,
+    rlusd: isRealRlusd() ? "Testnet RLUSD" : "模擬RLUSD",
     ledgerTime: nowRipple,
     explorer: EXPLORER,
     disasterId: elig.disasterId,

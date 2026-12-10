@@ -7,3 +7,4 @@ data/escrows.json
 data/eligibility.json
 data/clawback.json
 *.zip
+.treasury.json

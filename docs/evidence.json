@@ -1,0 +1,17 @@
+{
+  "note": "Recorded demo run on real Testnet RLUSD, 2026-12-09 UTC (2026-12-10 JST). Hashes transcribed from the screen recording; run `npm run verify-evidence` to check each one on Testnet.",
+  "transactions": [
+    { "step": "Faucet: 100 RLUSD to the treasury", "expect": "Payment", "hash": "25BC575178CF216E5C943DAF864F24C91BF064BB72E6E0B2B0F316F907939F63" },
+    { "step": "Layer 1: zone-score hash anchored by the oracle (Memo)", "expect": "AccountSet", "hash": "94D7C23491B958799566CD8FC1E8C14F0054CC983F466D5D136495052FD93D44" },
+    { "step": "Layer 3: prefecture program account, SignerList (donor + municipality, quorum 2)", "expect": "SignerListSet", "hash": "DA327BEF3797164EDB4C261BFFE133A1F582D2004E3E787DDD1265900646AE0E" },
+    { "step": "Layer 3: prefecture program account, master key disabled", "expect": "AccountSet", "hash": "C8792D7BFBB62BDD93E740A606857B29DF1B6B5A3C096B0532C95106928EE9B7" },
+    { "step": "Layer 2: victim A, national advance escrow (1.5 RLUSD)", "expect": "EscrowCreate", "hash": "19CA62B471CF80638DB4C3FE94F59F913A9D0DE424DBDB0A4D7C576B178F2EBD" },
+    { "step": "Layer 2: victim A claims the national advance", "expect": "EscrowFinish", "hash": "0B1018A8FE425AFCFD63A8C6F0BFF6BEBDB10C2393F94B0EA9FF7E2419BA55FD" },
+    { "step": "Layer 2: victim A, national remaining payout after the final survey (4.5 RLUSD)", "expect": "EscrowCreate", "hash": "CD1E6589EA0A6C159F87DCA635D21D05527E8A72D310FEB1DAB7B4C421851D94" },
+    { "step": "Layer 2: victim A claims the remaining payout", "expect": "EscrowFinish", "hash": "78B7D592AA79C0E12A8F10157213DA217A437DC8BEDA452BF07FC500234651B2" },
+    { "step": "Layer 2/3: victim B, prefectural advance escrow (0.27 RLUSD, multisigned)", "expect": "EscrowCreate", "hash": "0D3224DA26081F7F43F7394CC7637490CAAE45A1066E84A36035289C7F56E1AA" },
+    { "step": "Layer 4: victim B's prefectural advance expired and returned", "expect": "EscrowCancel", "hash": "577F421603398215A804ED3669FB4B361904BBA2F33B1A385E9E3F031040004D" },
+    { "step": "Layer 4: victim B's city advance expired and returned", "expect": "EscrowCancel", "hash": "F028839AABD8D7AA495F2D4BC52185BD552C01700C557027F3140FA6FC6427B6" },
+    { "step": "Layer 4: victim B's NGO advance expired and returned", "expect": "EscrowCancel", "hash": "36938FF1FD6BCCBD637FFFBA6EAE8DE8AFFC114DB8D92B764B8A760FD4C5E5A6" }
+  ]
+}

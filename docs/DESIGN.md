@@ -18,7 +18,7 @@ High-Water Mark splits the process in two:
 3. **Indoor floor ≈ top of foundation ≈ 50 cm above ground.** Used to convert ground-level flood depth to above-floor depth.
 4. **Mock digital ID** stands in for My Number–based identity: the registry links an ID, a registered address, a zone and a registered payout wallet. Only hashes leave the registry.
 5. **Synthetic data only**: city, residents, SAR fractions, river gauge, reports and survey results are fictional. Amounts are in mock RLUSD (1 RLUSD ≈ ¥10,000 for illustration).
-6. **Mock RLUSD**: Testnet RLUSD's issuer has not enabled `AllowTrustLineLocking`, which XLS-85 token escrow requires. We issue a same-code token from our own issuer.
+6. **RLUSD**: the Testnet RLUSD issuer (`rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`, after the 25 Nov 2026 Testnet reset) enables `AllowTrustLineLocking`, which XLS-85 token escrow requires, so the demo settles in real Testnet RLUSD. The faucet allows 100 RLUSD per day, so amounts are scaled to 1/25 in that mode. The Docker image uses a same-code mock token from our own issuer so it runs without manual steps.
 7. **Victim wallets**: the PoC holds victims' keys to sign `CredentialAccept`. In production victims (or a guardian) hold their own keys; see §5.
 
 ## 3. Why this needs XRPL (and not a database)
@@ -52,7 +52,7 @@ High-Water Mark splits the process in two:
 
 ## 5. Requirements for real deployment
 
-1. **RLUSD issuer enables `AllowTrustLineLocking`** (or another regulated JPY/USD stablecoin that does).
+1. **The stablecoin issuer keeps `AllowTrustLineLocking` enabled** on mainnet (Testnet RLUSD already does).
 2. **Legal basis** for AI-assisted *provisional* certification and for advancing support before the formal 罹災証明, with an appeal / re-survey path (already exists in the current system).
 3. **Victim onboarding**: account reserve and trust line funded by the municipality; custodial or guardian wallets for people without smartphones; proxy claims (supported — `EscrowFinish` can be submitted by anyone but pays only the victim).
 4. **Off-ramp**: converting RLUSD to yen for daily spending through licensed providers.

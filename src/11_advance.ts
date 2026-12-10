@@ -11,7 +11,7 @@ import { type EscrowCreate, type EscrowFinish, type Wallet } from "xrpl";
 import { readFileSync } from "node:fs";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, EXPLORER } from "./common.js";
 import { makeCondition } from "./condition.js";
-import { tokenAmount, tokenBalance } from "./token.js";
+import { tokenAmount, tokenBalance , rlusdIssuer } from "./token.js";
 import { submitMultisigned } from "./multisig.js";
 import { issueRisai, acceptRisai, revokeRisai, listRisai, verifyRisai, resultCode } from "./credential.js";
 import { loadPrograms, planAdvance } from "./rules/engine.js";
@@ -26,7 +26,7 @@ const WALLET_OF_CLAIM: Record<string, string> = { "MOCK-0001": "victim", "MOCK-0
 const CLAIM_NOW = new Set(["MOCK-0001"]);
 
 const client = await connect();
-const issuer = loadWallet("issuer");
+const issuer = { address: rlusdIssuer() };
 const municipal = loadWallet("municipal");
 const programs = loadPrograms();
 const { disasterId, results } = JSON.parse(readFileSync("data/eligibility.json", "utf8")) as {

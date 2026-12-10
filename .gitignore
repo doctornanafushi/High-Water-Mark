@@ -12,3 +12,5 @@ data/clawback.json
 oracle/jury-votes.csv
 backups/
 data/eligibility.json
+# 本物のTestnet RLUSDの受け皿口座の鍵
+.treasury.json

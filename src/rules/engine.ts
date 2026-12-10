@@ -61,8 +61,23 @@ export interface Payout {
 
 const floor2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
 
+// 金額の縮小率。本物のRLUSD（1日100 RLUSDまで）で動かすときは既定で 1/25 にする
+export function amountScale(): number {
+  if (process.env.AMOUNT_SCALE) return Number(process.env.AMOUNT_SCALE);
+  return process.env.RLUSD_MODE === "real" ? 0.04 : 1;
+}
+
 export function loadPrograms(): Program[] {
-  return JSON.parse(readFileSync("data/programs.json", "utf8")).programs;
+  const ps: Program[] = JSON.parse(readFileSync("data/programs.json", "utf8")).programs;
+  const k = amountScale();
+  if (k === 1) return ps;
+  const sc = (x: number) => floor2(x * k);
+  return ps.map((p) => ({
+    ...p,
+    pool: sc(p.pool),
+    household_cap: p.household_cap === undefined ? undefined : sc(p.household_cap),
+    amounts: Object.fromEntries(Object.entries(p.amounts).map(([c, v]) => [c, sc(v as number)])) as Program["amounts"],
+  }));
 }
 
 // あるプログラムが、ある区分の世帯に払う総額

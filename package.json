@@ -24,7 +24,12 @@
     "jury": "tsx src/oracle/jury.ts",
     "jury-weights": "tsx src/oracle/jury-vote.ts",
     "dashboard": "tsx src/dashboard/server.ts",
-    "demo": "tsx src/demo.ts"
+    "demo": "tsx src/demo.ts",
+    "treasury": "tsx src/treasury.ts",
+    "demo:real": "RLUSD_MODE=real tsx src/demo.ts",
+    "dashboard:real": "RLUSD_MODE=real tsx src/dashboard/server.ts",
+    "keeper:real": "RLUSD_MODE=real tsx src/12_keeper.ts",
+    "verify-evidence": "tsx src/verify-evidence.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
