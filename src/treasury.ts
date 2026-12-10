@@ -1,11 +1,11 @@
-// 本物の Testnet RLUSD の受け皿口座（.treasury.json）を用意する
+// Set up the treasury account for real Testnet RLUSD (.treasury.json)
 //
-//   npm run treasury                 … 受け皿口座を新しく作る（すでにあれば残高を表示）
-//   IMPORT_DONOR=1 npm run treasury  … 今の .wallets.json の donor 口座を受け皿として使う
+//   npm run treasury                 … create a new treasury (or show its balance if it exists)
+//   IMPORT_DONOR=1 npm run treasury  … use the current donor account in .wallets.json as the treasury
 //
-// 1. 受け皿口座に Testnet RLUSD のトラストラインを張る
-// 2. 表示されたアドレスに、tryrlusd.com から 100 RLUSD をもらう（または送る）
-// 3. RLUSD_MODE=real npm run demo で、この口座から4つのプログラムに資金が入る
+// 1. open a Testnet RLUSD trust line on the treasury
+// 2. get 100 RLUSD from tryrlusd.com to the printed address (or send it there)
+// 3. RLUSD_MODE=real npm run demo funds the 4 programs from this account
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { Wallet, type TrustSet } from "xrpl";
 import { connect, assertSuccess } from "./common.js";

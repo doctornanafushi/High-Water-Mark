@@ -1,12 +1,12 @@
-// ステップ11：先払い
-//   data/eligibility.json の判定結果から、先払いできる申請（ADVANCE）について：
-//     1. 自治体が「仮認定」の罹災証明を発行し、被災者が承認する（デモでは被災者の鍵もこちらで持つ）
-//     2. verifyRisai で罹災証明をチェーンから確認
-//     3. ルールエンジンで、プログラムごとの先払い額を計算
-//     4. 各プログラム口座から、マルチシグ（ドナー＋自治体）で先払いエスクローを作る
-//        秘密の値は自治体だけが持つ data/escrows.json に保存
-//     5. 申請A は「請求 → 本人確認 → 受け取り」まで実行
-//        申請B は請求しないまま残す（期限切れ → 返還 のデモ用。次のキーパーで回収）
+// Step 11: advance payments
+//   For each claim marked ADVANCE in data/eligibility.json:
+//     1. the municipality issues a PROVISIONAL certificate and the victim accepts it (in the demo we also hold the victim's key)
+//     2. verifyRisai reads the certificate back from the chain
+//     3. the rule engine computes each program's advance
+//     4. each program account creates an advance escrow, multisigned (donor + municipality)
+//        the secrets are saved to data/escrows.json, which only the municipality holds
+//     5. claim A goes all the way: claim → identity check → release
+//        claim B is left unclaimed (for the expiry → return demo; the keeper collects it)
 import { type EscrowCreate, type EscrowFinish, type Wallet } from "xrpl";
 import { readFileSync } from "node:fs";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, EXPLORER } from "./common.js";
@@ -20,9 +20,9 @@ import { upsertEscrow, loadEscrows, type EscrowRecord } from "./escrow-store.js"
 import { CATEGORY_LABEL } from "./oracle/schema.js";
 import type { Decision } from "./eligibility/decide.js";
 
-// 申請ID → 被災者口座（デモ用の対応づけ。本番は台帳に登録された口座）
+// claim ID → victim account (demo mapping; in production, the wallet registered in the resident register)
 const WALLET_OF_CLAIM: Record<string, string> = { "MOCK-0001": "victim", "MOCK-0003": "victim2" };
-// 請求まで進める申請（それ以外は未請求のまま残す）
+// claims that proceed to release (the others stay unclaimed)
 const CLAIM_NOW = new Set(["MOCK-0001"]);
 
 const client = await connect();
@@ -44,12 +44,12 @@ async function showPools(label: string) {
 
 await showPools("開始時");
 
-// 同じ申請IDが複数行ある（E・Gなど）ので、ADVANCE のものだけ・申請IDごとに1回
+// some claim IDs appear on several rows (E, G...), so take ADVANCE rows only, once per claim ID
 const done = new Set<string>();
 for (const d of results) {
   if (d.decision !== "ADVANCE" || done.has(d.claimId)) continue;
   done.add(d.claimId);
-  // すでに先払いしている申請は二重に払わない（やり直すときは data/escrows.json を消す）
+  // never pay an advance twice (to start over, delete data/escrows.json)
   if (loadEscrows().some((e) => e.claimId === d.claimId && e.kind === "advance")) {
     console.log(`${d.label}: 先払い済みなので飛ばします`);
     continue;
@@ -60,7 +60,7 @@ for (const d of results) {
 
   console.log(`\n=== ${d.label}（${d.claimId} → ${walletName}）先払い率 ${d.ratio * 100}% / ${CATEGORY_LABEL[d.advanceCategory!]}基準 ===`);
 
-  // --- 1. 仮認定の罹災証明（既存のこの災害の証明があれば取り消してから）---
+  // --- 1. Provisional certificate (delete any existing one for this disaster first) ---
   for (const c of await listRisai(client, victim.address)) {
     if (c.issuer === municipal.address && c.disasterId === disasterId) {
       await revokeRisai(client, municipal, victim.address, disasterId);
@@ -72,12 +72,12 @@ for (const d of results) {
   console.log(`  罹災証明（仮・${d.advanceCategory}）発行: ${resultCode(ic)}`);
   console.log(`  被災者の承認: ${resultCode(await acceptRisai(client, victim, municipal.address, disasterId))}`);
 
-  // --- 2. 確認 ---
+  // --- 2. Verify ---
   const v = await verifyRisai(client, victim.address, municipal.address, disasterId);
   if (!v.ok) { console.log(`  罹災証明の確認に失敗: ${v.reason}。先払いしません`); continue; }
   console.log(`  罹災証明の確認: OK（${v.credential.stage} / ${v.credential.category}）`);
 
-  // --- 3〜4. プログラムごとに先払いエスクロー ---
+  // --- 3–4. One advance escrow per program ---
   const ctx = await householdContext(client, d.claimId, victim.address, municipal.address, disasterId);
   console.log(`  世帯: ${ctx.household}人${ctx.repeatVictim ? " / 繰り返し被災した世帯（過去の災害の本認定あり）" : ""}`);
   const plan = planAdvance(d, programs, ctx);
@@ -121,7 +121,7 @@ for (const d of results) {
   const sum = created.reduce((s, e) => s + e.amount, 0);
   console.log(`  先払い合計: ${sum} RLUSD（${created.length}つのプログラムから。それぞれ別のエスクロー）`);
 
-  // --- 5. 請求 → 受け取り ---
+  // --- 5. Claim → release ---
   if (!CLAIM_NOW.has(d.claimId)) {
     console.log("  → 未請求のまま残します（期限が来たら各プログラムに返還される）");
     continue;
@@ -131,7 +131,7 @@ for (const d of results) {
   for (const e of created) {
     const fin: EscrowFinish = {
       TransactionType: "EscrowFinish",
-      Account: municipal.address, // 代理で実行しても、お金は被災者にしか行かない
+      Account: municipal.address, // even when submitted on the victim's behalf, the funds can only go to the victim
       Owner: e.owner,
       OfferSequence: e.sequence,
       Condition: e.condition,

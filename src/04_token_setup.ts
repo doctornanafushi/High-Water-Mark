@@ -1,13 +1,13 @@
-// ステップ4：模擬RLUSDを発行して、エスクローできる状態にする
-//   1. 発行者口座 issuer を作る
-//   2. issuer にフラグを立てる
-//        - DefaultRipple         … 発行者経由でトークンを人から人へ動かせるようにする（発行者の標準設定）
-//        - AllowTrustLineLocking … このトークンをエスクローに入れることを許可する（XLS-85で追加）
-//      ※ フラグはトラストラインを作る「前」に立てること
-//   3. donor と victim が issuer へのトラストライン（＝このトークンを受け取る枠）を張る
-//      victim も先に張っておかないと、エスクローの受け取り時に失敗する
-//   4. issuer が donor に 1,000 模擬RLUSD を発行する
-//   おまけ：本物のTestnet RLUSDの発行者がエスクローを許可しているかを確認する
+// Step 4: issue mock RLUSD and make it escrowable
+//   1. create the issuer account
+//   2. set flags on the issuer
+//        - DefaultRipple         … lets the token move between holders through the issuer (standard for issuers)
+//        - AllowTrustLineLocking … allows this token to be put into escrow (added by XLS-85)
+//      Note: set the flags BEFORE any trust line is created
+//   3. donor and victim open trust lines to the issuer (= permission to hold this token)
+//      victim must have one too, or releasing the escrow will fail
+//   4. issuer issues 1,000 mock RLUSD to donor
+//   Bonus: check whether the real Testnet RLUSD issuer allows escrow
 import {
   AccountSetAsfFlags,
   type AccountSet,
@@ -20,7 +20,7 @@ import { RLUSD_CURRENCY, TESTNET_RLUSD_ISSUER, tokenAmount, tokenBalance } from 
 
 const client = await connect();
 
-// --- 1. 発行者口座 ---
+// --- 1. Issuer account ---
 let issuer: Wallet;
 if (hasWallet("issuer")) {
   issuer = loadWallet("issuer");
@@ -33,7 +33,7 @@ if (hasWallet("issuer")) {
 const donor = loadWallet("donor");
 const victim = loadWallet("victim");
 
-// --- 2. 発行者のフラグ ---
+// --- 2. Issuer flags ---
 for (const [label, flag] of [
   ["DefaultRipple", AccountSetAsfFlags.asfDefaultRipple],
   ["AllowTrustLineLocking", AccountSetAsfFlags.asfAllowTrustLineLocking],
@@ -42,17 +42,17 @@ for (const [label, flag] of [
   assertSuccess(await client.submitAndWait(tx, { wallet: issuer, autofill: true }), `AccountSet ${label}`);
 }
 
-// --- 3. トラストライン ---
+// --- 3. Trust lines ---
 for (const [label, w] of [["donor", donor], ["victim", victim]] as const) {
   const tx: TrustSet = {
     TransactionType: "TrustSet",
     Account: w.address,
-    LimitAmount: tokenAmount(issuer.address, "1000000"), // 最大100万まで受け取ってよい、という意味
+    LimitAmount: tokenAmount(issuer.address, "1000000"), // willing to hold up to 1,000,000
   };
   assertSuccess(await client.submitAndWait(tx, { wallet: w, autofill: true }), `TrustSet ${label}`);
 }
 
-// --- 4. donor に発行 ---
+// --- 4. Issue to donor ---
 const issue: Payment = {
   TransactionType: "Payment",
   Account: issuer.address,
@@ -62,10 +62,10 @@ const issue: Payment = {
 assertSuccess(await client.submitAndWait(issue, { wallet: issuer, autofill: true }), "Payment（発行）");
 console.log(`donor の模擬RLUSD残高: ${await tokenBalance(client, donor.address, issuer.address)}`);
 
-// --- おまけ：本物のTestnet RLUSDはエスクローできるか？ ---
+// --- Bonus: can real Testnet RLUSD be escrowed? ---
 try {
   const info = await client.request({ command: "account_info", account: TESTNET_RLUSD_ISSUER });
-  // lsfAllowTrustLineLocking = 0x40000000（口座のFlagsのビット）
+  // lsfAllowTrustLineLocking = 0x40000000 (bit in the account Flags)
   const allowed = (info.result.account_data.Flags & 0x40000000) !== 0;
   console.log(
     `\nTestnet RLUSD (${RLUSD_CURRENCY.slice(0, 10)}… / ${TESTNET_RLUSD_ISSUER}) のエスクロー許可: ${allowed ? "あり" : "なし"}`,

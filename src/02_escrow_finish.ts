@@ -1,7 +1,7 @@
-// ステップ2：「請求 → 本人確認 → 受け取り」の流れ
-//   1. donor が victim 宛てに、秘密の値つき・期限つきのエスクローを作る
-//   2. （本人確認ができたとして）municipal が秘密の値を出して EscrowFinish を送る
-//   3. お金が victim に届く
+// Step 2: the "claim → identity check → release" flow
+//   1. donor creates an escrow to victim with a secret condition and a deadline
+//   2. (identity verified) municipal reveals the secret and submits EscrowFinish
+//   3. the funds arrive at victim
 import { xrpToDrops, type EscrowCreate, type EscrowFinish } from "xrpl";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess } from "./common.js";
 import { makeCondition } from "./condition.js";
@@ -11,36 +11,36 @@ const donor = loadWallet("donor");
 const victim = loadWallet("victim");
 const municipal = loadWallet("municipal");
 
-const cc = makeCondition(); // 本番ではこの preimage を自治体側で安全に保管する
+const cc = makeCondition(); // In production the municipality keeps this preimage in secure storage
 
-// --- 1. エスクロー作成 ---
+// --- 1. Create the escrow ---
 const create: EscrowCreate = {
   TransactionType: "EscrowCreate",
   Account: donor.address,
-  Destination: victim.address,     // 受け取れるのはこの口座だけ（途中で変えられない）
-  Amount: xrpToDrops("10"),        // 10 XRP（drops単位：1 XRP = 1,000,000 drops）
-  Condition: cc.condition,         // 秘密の値のハッシュ
-  CancelAfter: rippleTimeAfter(600), // 10分後に失効
+  Destination: victim.address,     // only this account can receive the funds (cannot be changed later)
+  Amount: xrpToDrops("10"),        // 10 XRP (in drops: 1 XRP = 1,000,000 drops)
+  Condition: cc.condition,         // hash of the secret
+  CancelAfter: rippleTimeAfter(600), // expires in 10 minutes
 };
 const prepared = await client.autofill(create);
-const escrowSequence = prepared.Sequence!; // 後でエスクローを指定するのに使う
+const escrowSequence = prepared.Sequence!; // used later to identify the escrow
 const createRes = await client.submitAndWait(prepared, { wallet: donor });
 assertSuccess(createRes, "EscrowCreate");
 
 const before = await client.getXrpBalance(victim.address);
 console.log(`victim の残高（受け取り前）: ${before} XRP`);
 
-// --- 2. 受け取り（本人確認が済んだ想定）---
-// EscrowFinish は誰が送ってもよいが、お金は必ず Destination（victim）に行く
+// --- 2. Release (identity check assumed done) ---
+// Anyone may submit EscrowFinish, but the funds always go to the Destination (victim)
 const finish: EscrowFinish = {
   TransactionType: "EscrowFinish",
   Account: municipal.address,
-  Owner: donor.address,          // エスクローを作った口座
-  OfferSequence: escrowSequence, // EscrowCreate の Sequence
+  Owner: donor.address,          // the account that created the escrow
+  OfferSequence: escrowSequence, // Sequence of the EscrowCreate
   Condition: cc.condition,
-  Fulfillment: cc.fulfillment,   // 秘密の値（この取引でチェーン上に公開される）
+  Fulfillment: cc.fulfillment,   // the secret (revealed on-chain by this transaction)
 };
-// 秘密つきの EscrowFinish は手数料が少し高い。autofill が自動で計算してくれる
+// EscrowFinish with a fulfillment costs a slightly higher fee; autofill computes it
 const finishRes = await client.submitAndWait(finish, { wallet: municipal, autofill: true });
 assertSuccess(finishRes, "EscrowFinish");
 

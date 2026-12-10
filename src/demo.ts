@@ -1,18 +1,18 @@
-// 通しのデモ：新しい口座で、最初から最後まで一気に流す
+// End-to-end demo: runs everything from scratch with fresh accounts
 //
-//   0. 前回の状態（.wallets.json と data/ の記録）を backups/ に退避
-//   1. 口座の準備     … 被災者・自治体・ドナー（国）/ 模擬RLUSDの発行者
-//   2. 過去の罹災証明 … 被災者Aに、過去の災害（CHIKUMA2025）の本認定を発行（繰り返し被災の世帯にする）
-//   3. プログラム口座 … 国・県・市・海外NGO（マルチシグ・マスターキー無効・拠出）
-//   4. 受給資格の検証 … ゾーンスコア（ハッシュをチェーンに記録）・ID照合・写真AI・陪審 → 申請A〜I を判定
-//   5. 先払い         … 仮認定の罹災証明 → ドナーごとにエスクロー → Aは受け取り / Bは未請求
-//   6. 本認定と後払い … 本調査の結果（Aは全壊・Bは床下）→ ドナーごとに精算
-//   7. 失効と返還     … Bの先払いの期限が切れるのを待って、キーパーが各ドナーに返還
+//   0. move the previous state (.wallets.json and data/ records) to backups/
+//   1. accounts        … victims, municipality, donor (national) / mock RLUSD issuer
+//   2. past certificate … give victim A a FINAL certificate for a past disaster (CHIKUMA2025) → repeat-victim household
+//   3. program accounts … national, prefecture, city, NGO (multisig, master key disabled, funded)
+//   4. eligibility     … zone scores (hash anchored on-chain), ID check, photo AI, jury → decide claims A–I
+//   5. advance         … provisional certificate → one escrow per donor → A releases / B stays unclaimed
+//   6. final payout    … field survey (A fully destroyed, B below floor) → settle per donor
+//   7. expiry & return … wait for B's advances to expire; the keeper returns them to each donor
 //
-//   APIキーは不要（写真AIの判定と陪審の投票は、事前に実行した結果を使う）。
-//   ダッシュボード（npm run dashboard）を別の画面で開いておくと、変化が見える。
+//   No API keys needed (photo AI judgements and jury votes are pre-computed).
+//   Open the dashboard (npm run dashboard) in another window to watch the changes.
 //
-//   DEMO_EXPIRY_SEC … 先払いの期限（秒）。デモでは短くする（既定 90秒）
+//   DEMO_EXPIRY_SEC … advance deadline in seconds; short for the demo (default 90)
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { connect } from "./common.js";
@@ -35,7 +35,7 @@ function run(script: string, extraEnv: Record<string, string> = {}) {
 }
 const sleep = (s: number) => new Promise((res) => setTimeout(res, s * 1000));
 
-// --- 本物のRLUSDなら、先に受け皿口座の残高を確認（足りないまま始めてRLUSDを無駄にしないため）---
+// --- With real RLUSD, check the treasury balance first (do not waste RLUSD on a run that cannot finish) ---
 if (isRealRlusd()) {
   banner("本物のTestnet RLUSDで実行します");
   const t = loadTreasury();
@@ -48,7 +48,7 @@ if (isRealRlusd()) {
   if (have < need) { console.error("  RLUSDが足りません。tryrlusd.com で受け皿口座に入れてから再実行してください"); process.exit(1); }
 }
 
-// --- 0. 退避 ---
+// --- 0. Back up ---
 banner("0. 前回の状態を退避");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const dir = `backups/${stamp}`;
@@ -62,7 +62,7 @@ for (const f of [".wallets.json", "data/escrows.json", "data/eligibility.json", 
 
 banner(`1. 口座の準備（被災者・自治体・ドナー${isRealRlusd() ? "" : " / 模擬RLUSDの発行者"}）`);
 run("src/01_setup.ts");
-if (!isRealRlusd()) run("src/04_token_setup.ts"); // 本物のRLUSDでは発行者を作らない
+if (!isRealRlusd()) run("src/04_token_setup.ts"); // no issuer is created for real RLUSD
 
 banner("2. 被災者Aに、過去の災害の罹災証明（繰り返し被災した世帯）");
 run("src/08_credential.ts");
@@ -87,6 +87,9 @@ if (wait > 0) {
   await sleep(wait);
 }
 run("src/12_keeper.ts");
+
+banner("8. 検証（プログラム口座の署名者・マスターキー・ルールのハッシュを台帳から読み直す）");
+run("src/verify-programs.ts");
 
 banner("完了");
 console.log("  ダッシュボード（npm run dashboard → http://localhost:8080）で、配分・給付・失効・返還をまとめて確認できます");

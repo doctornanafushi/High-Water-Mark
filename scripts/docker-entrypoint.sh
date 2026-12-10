@@ -1,7 +1,7 @@
 #!/bin/sh
-# demo      … ダッシュボードを裏で起動し、通しのデモを実行。終わってもダッシュボードは動かし続ける
-# dashboard … ダッシュボードだけ
-# それ以外  … npm run <引数> を実行（例: keeper）
+# demo      … start the dashboard in the background, then run the full demo; the dashboard keeps running afterwards
+# dashboard … dashboard only
+# anything else … runs npm run <arg> (e.g. keeper)
 set -e
 case "$1" in
   demo)

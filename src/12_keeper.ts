@@ -1,12 +1,12 @@
-// ステップ12：キーパー（期限切れエスクローの返還係）
-//   data/escrows.json の「未請求（pending）」のエスクローを見て、
-//     - 期限（CancelAfter）を過ぎたものに EscrowCancel を送る → 作成元のプログラム口座に返還
-//     - チェーン上にもう無いもの（誰かが受け取った等）は記録を更新する
-//   EscrowCancel は誰が送ってもお金は作成元にしか戻らないので、キーパーは誰が動かしてもよい
-//   （ここでは自治体の口座で送る。ドナーや第三者のボットでも同じ）
+// Step 12: the keeper (returns expired escrows)
+//   Looks at the unclaimed (pending) escrows in data/escrows.json and
+//     - sends EscrowCancel for those past CancelAfter → funds return to the creating program account
+//     - updates the record for those no longer on-chain (e.g. already released)
+//   EscrowCancel can only return funds to the creator, whoever submits it, so anyone can run the keeper
+//   (here it uses the municipality's account; a donor or a third-party bot works the same)
 //
-//   npm run keeper            … 1回だけ確認
-//   WATCH=1 npm run keeper    … 30秒ごとに確認し続ける（Ctrl+C で終了）
+//   npm run keeper            … check once
+//   WATCH=1 npm run keeper    … check every 30 s (Ctrl+C to stop)
 import { connect, loadWallet, sleep, EXPLORER } from "./common.js";
 import { tokenBalance , rlusdIssuer } from "./token.js";
 import { loadPrograms } from "./rules/engine.js";

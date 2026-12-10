@@ -29,7 +29,9 @@
     "demo:real": "RLUSD_MODE=real tsx src/demo.ts",
     "dashboard:real": "RLUSD_MODE=real tsx src/dashboard/server.ts",
     "keeper:real": "RLUSD_MODE=real tsx src/12_keeper.ts",
-    "verify-evidence": "tsx src/verify-evidence.ts"
+    "verify-evidence": "tsx src/verify-evidence.ts",
+    "verify-programs": "tsx src/verify-programs.ts",
+    "verify-programs:real": "RLUSD_MODE=real tsx src/verify-programs.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

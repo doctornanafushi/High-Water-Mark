@@ -1,21 +1,21 @@
-// ゾーンごとの被害スコア（データの統合）
+// Per-zone damage score (data fusion)
 //
-//   入力：標高(DEM)・衛星SAR・河川水位計・住民の報告
-//   手順：
-//     1. 水位計の最高水位から、各ゾーンの水面の標高を推定（決壊点から離れるほど下がる）
-//     2. 水面 − 標高 = 地面からの浸水深
-//     3. 地面からの浸水深 − 基礎の高さ(50cm) = 床上浸水深（水理モデルの推定）
-//     4. 住民の報告（写真AI）があれば、確信度で重みをつけて平均する
-//     5. 3つの情報源（SAR・水理モデル・報告）がそれぞれ「浸水あり」と言っているかを数える
-//   出力：ゾーンごとの 床上浸水深・区分・情報源の一致数
+//   Inputs: elevation (DEM), satellite SAR, river gauge, resident reports
+//   Steps:
+//     1. estimate each zone's water-surface elevation from the gauge peak (dropping with distance from the breach)
+//     2. water surface − ground elevation = depth above ground
+//     3. depth above ground − foundation height (50 cm) = depth above floor (hydraulic-model estimate)
+//     4. if residents reported (photo AI), take a confidence-weighted average
+//     5. count how many of the 3 sources (SAR, hydraulic model, reports) say "flooded"
+//   Output per zone: depth above floor, category, number of agreeing sources
 //
-// 区分は写真判定と同じく、内閣府の基準（categoryFromDepth）で決める。
+// The category uses the same Cabinet Office criteria as the photo judgement (categoryFromDepth).
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { categoryFromDepth, type DamageCategory } from "../oracle/schema.js";
 
-export const FOUNDATION_CM = 50; // 一般的な木造住宅の基礎の高さ（床面は地面からこのくらい上）
-const SAR_THRESHOLD = 0.5;       // SARの浸水判定率がこれ以上なら「浸水あり」
+export const FOUNDATION_CM = 50; // typical foundation height of a wooden house (the floor sits about this far above the ground)
+const SAR_THRESHOLD = 0.5;       // SAR flood fraction at or above this counts as "flooded"
 
 interface Area {
   disaster_id: string;
@@ -29,13 +29,13 @@ export interface ZoneScore {
   id: string;
   dem_m: number;
   sar_flood_frac: number;
-  model_ground_depth_cm: number; // 水理モデル：地面からの浸水深
-  model_floor_depth_cm: number;  // 水理モデル：床上浸水深
+  model_ground_depth_cm: number; // hydraulic model: depth above ground
+  model_floor_depth_cm: number;  // hydraulic model: depth above floor
   report_count: number;
-  fused_floor_depth_cm: number;  // 統合後の床上浸水深
+  fused_floor_depth_cm: number;  // fused depth above floor
   category: DamageCategory;
-  sources: { sar: boolean; model: boolean; reports: boolean | null }; // null = 報告なし
-  agree: number;                 // 「浸水あり」と言っている情報源の数
+  sources: { sar: boolean; model: boolean; reports: boolean | null }; // null = no reports
+  agree: number;                 // number of sources saying "flooded"
 }
 
 export function loadArea() {
@@ -49,20 +49,20 @@ export function scoreZones(): { disasterId: string; zones: ZoneScore[]; hash: st
   const [gr, gc] = area.gauge.cell.split("-").slice(1).map(Number);
 
   const zones = area.cells.map((cell): ZoneScore => {
-    // 1〜3. 水理モデル
+    // 1–3. Hydraulic model
     const dist = Math.hypot(cell.row - gr, cell.col - gc) * area.grid.cell_m;
     const wse = area.gauge.peak_level_m - area.gauge.wse_slope_m_per_m * dist;
     const ground = Math.max(0, Math.round((wse - cell.dem_m) * 100));
     const modelFloor = Math.max(0, ground - FOUNDATION_CM);
 
-    // 4. 報告と統合（モデルの重みは0.5として、報告の確信度と加重平均）
+    // 4. Fuse with reports (model weight 0.5, weighted average with report confidence)
     const rs = reports.filter((r) => r.cell === cell.id);
     const wSum = 0.5 + rs.reduce((s, r) => s + r.confidence, 0);
     const fused = rs.length
       ? Math.round((0.5 * modelFloor + rs.reduce((s, r) => s + r.confidence * r.floor_depth_cm, 0)) / wSum)
       : modelFloor;
 
-    // 5. 情報源の一致
+    // 5. Source agreement
     const sources = {
       sar: cell.sar_flood_frac >= SAR_THRESHOLD,
       model: modelFloor > 0,
@@ -84,12 +84,12 @@ export function scoreZones(): { disasterId: string; zones: ZoneScore[]; hash: st
     };
   });
 
-  // 結果全体のハッシュ。これをチェーンに刻めば、後からスコアを書き換えられない
+  // hash of the whole result; once anchored on-chain, the scores cannot be rewritten later
   const hash = createHash("sha256").update(JSON.stringify(zones)).digest("hex");
   return { disasterId: area.disaster_id, zones, hash };
 }
 
-// 8×8 の地図を文字で表示する（区分の頭文字）
+// print the 8×8 map as text (first letter of each category)
 export function printMap(zones: ZoneScore[], n = 8) {
   const mark: Record<DamageCategory, string> = { ZENKAI: "全", DAIKIBO: "大", CHUKIBO: "中", HANKAI: "半", ICHIBU: "・", NONE: "　" };
   console.log("   " + Array.from({ length: n }, (_, c) => ` ${c} `).join(""));

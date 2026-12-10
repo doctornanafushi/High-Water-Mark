@@ -1,7 +1,7 @@
-// ステップ1：Testnetのフォーセットでテスト用の口座を3つ作り、.wallets.json に保存する
-//   donor     … お金を出す側（あとで「国のプログラム口座」になる役）
-//   victim    … 被災者
-//   municipal … 自治体（秘密の値を持ち、確認後に受け取りを実行する役）
+// Step 1: create 3 test accounts from the Testnet faucet and save them to .wallets.json
+//   donor     … provides the funds (later plays the national program account)
+//   victim    … the disaster victim
+//   municipal … the municipality (holds the escrow secrets and releases funds after verification)
 import { connect, saveWallets } from "./common.js";
 
 const client = await connect();

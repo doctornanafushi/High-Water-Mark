@@ -1,16 +1,16 @@
-// ステップ13：本認定と後払い
-//   data/survey.json（市の現地調査の結果）をもとに：
-//     1. 仮認定の罹災証明を取り消し、本認定の罹災証明を発行（全ドナーが同じ1枚を参照する）
-//     2. プログラムごとに精算する
-//          本認定の総額  = そのプログラムの amounts[本認定の区分]（対象外なら0）
-//          受け取り済み  = そのプログラムから、その人がすでに受け取った額（先払い＋後払い）
-//          未請求        = まだ受け取っていない先払いエスクロー
-//        ・総額 ≥ 受け取り済み＋未請求 → 未請求の先払いはそのまま受け取ってよい。差額を後払いエスクローで
-//        ・総額 ≥ 受け取り済み         → 未請求の先払いは秘密の値を出さない（期限後に返還）。差額を後払いで
-//        ・総額 < 受け取り済み         → 払いすぎ。差額を返還請求リスト（data/clawback.json）へ
-//        ※ XRPLのエスクローは期限前にキャンセルできない。だから「払わない」ときは
-//          自治体が秘密の値を出さず、期限が来たらキーパーが返還する
-//     3. 後払いエスクローを作り、本調査で確定した人は受け取りまで実行
+// Step 13: final certification and remaining payout
+//   Based on data/survey.json (the city's field survey):
+//     1. delete the provisional certificate and issue the FINAL one (all donors read this same certificate)
+//     2. settle per program
+//          final total = the program's amounts[final category] (0 if not covered)
+//          claimed     = what this person already received from this program (advance + remaining)
+//          pending     = advance escrows not yet released
+//        • total ≥ claimed + pending → pending advances may be released; pay the difference as a remaining escrow
+//        • total ≥ claimed           → withhold the pending advances' secrets (returned after expiry); pay the difference
+//        • total < claimed           → overpaid; add the difference to the clawback list (data/clawback.json)
+//        Note: an XRPL escrow cannot be cancelled before its deadline. So to "not pay",
+//          the municipality simply never reveals the secret, and the keeper returns it after expiry
+//     3. create the remaining-payout escrows; for confirmed claims, release them too
 import { type EscrowCreate, type EscrowFinish, type Wallet } from "xrpl";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, EXPLORER } from "./common.js";
@@ -44,7 +44,7 @@ for (const s of survey) {
   const cat = s.final_category;
   console.log(`\n=== ${s.claimId}（${walletName}）本調査の結果: ${CATEGORY_LABEL[cat]}（${s.memo}）===`);
 
-  // --- 1. 本認定の罹災証明 ---
+  // --- 1. Final certificate ---
   for (const c of await listRisai(client, victim.address)) {
     if (c.issuer === municipal.address && c.disasterId === disasterId) await revokeRisai(client, municipal, victim.address, disasterId);
   }
@@ -52,10 +52,10 @@ for (const s of survey) {
     { disasterId, stage: "HON", category: cat, dataHash: "survey-" + s.claimId.slice(-4) }, rippleTimeAfter(365 * 24 * 3600)))}`);
   console.log(`  被災者の承認: ${resultCode(await acceptRisai(client, victim, municipal.address, disasterId))}`);
 
-  // --- 2. プログラムごとの精算 ---
+  // --- 2. Settle per program ---
   const ctx = await householdContext(client, s.claimId, victim.address, municipal.address, disasterId);
   console.log(`  世帯: ${ctx.household}人${ctx.repeatVictim ? " / 繰り返し被災した世帯" : ""}`);
-  // 先払い・後払いの両方を数える（2回実行しても二重に払わないように）
+  // count both advances and remaining payouts (so a rerun never pays twice)
   const mine = loadEscrows().filter((e) => e.claimId === s.claimId);
   for (const p of programs) {
     const ent = entitlement(p, cat, ctx);
@@ -83,7 +83,7 @@ for (const s of survey) {
     }
     console.log(`  - ${p.key}: 本認定の総額 ${total}${ent.notes.length ? `（${ent.notes.join("・")}）` : ""} / 受け取り済み ${claimed} / 未請求 ${pendingSum} → 後払い ${remaining}${note ? `（${note}）` : ""}`);
 
-    // --- 3. 後払いエスクロー ---
+    // --- 3. Remaining-payout escrows ---
     if (remaining <= 0) continue;
     const prog = loadWallet(`program_${p.key}`);
     const cc = makeCondition();
@@ -105,7 +105,7 @@ for (const s of survey) {
     };
     upsertEscrow(rec);
 
-    // 本調査で確定しているので、そのまま受け取りまで（実際は被災者の請求を待つ）
+    // confirmed by the survey, so release right away (in reality, wait for the victim's claim)
     const fin: EscrowFinish = {
       TransactionType: "EscrowFinish", Account: municipal.address, Owner: rec.owner,
       OfferSequence: rec.sequence, Condition: rec.condition, Fulfillment: rec.fulfillment,

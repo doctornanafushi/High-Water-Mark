@@ -1,10 +1,10 @@
-// ステップ3：「未請求 → 失効 → 拠出元に返還」の流れ
-//   1. donor が victim 宛てのエスクローを、短い期限（約1分）で作る
-//   2. 期限前に EscrowCancel を試す → 失敗する（tecNO_PERMISSION）
-//   3. 期限が過ぎるのを待つ
-//   4. 期限後に EscrowFinish を試す → 失敗する（正しい秘密を出しても受け取れない）
-//   5. 期限後に EscrowCancel を送る → 成功し、お金が donor に戻る
-//      ※ EscrowCancel は誰が送ってもよい。ここではあえて第三者の municipal が送る
+// Step 3: the "unclaimed → expired → returned to the funder" flow
+//   1. donor creates an escrow to victim with a short deadline (~1 minute)
+//   2. try EscrowCancel before the deadline → fails (tecNO_PERMISSION)
+//   3. wait for the deadline to pass
+//   4. try EscrowFinish after the deadline → fails (even with the correct secret)
+//   5. send EscrowCancel after the deadline → succeeds, the funds return to donor
+//      Note: anyone may send EscrowCancel. Here a third party (municipal) sends it on purpose
 import { xrpToDrops, type EscrowCreate, type EscrowCancel, type EscrowFinish, type TxResponse } from "xrpl";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, sleep, EXPLORER } from "./common.js";
 import { makeCondition } from "./condition.js";
@@ -22,7 +22,7 @@ function resultCode(res: TxResponse): string {
   return typeof meta === "object" && meta ? meta.TransactionResult : "unknown";
 }
 
-// --- 1. 短い期限のエスクローを作る ---
+// --- 1. Create an escrow with a short deadline ---
 const create: EscrowCreate = {
   TransactionType: "EscrowCreate",
   Account: donor.address,
@@ -43,17 +43,17 @@ const cancel: EscrowCancel = {
   OfferSequence: escrowSequence,
 };
 
-// --- 2. 期限前のキャンセルは失敗するはず ---
+// --- 2. Cancelling before the deadline should fail ---
 const early = await client.submitAndWait(cancel, { wallet: municipal, autofill: true });
 console.log(`[期限前の EscrowCancel] 結果: ${resultCode(early)}（失敗するのが正しい）  ${EXPLORER}${early.result.hash}`);
 
-// --- 3. 期限が過ぎるのを待つ ---
-// XRPLは「直前に確定したレジャーの時刻」で期限を判定するので、少し余裕を持って待つ
+// --- 3. Wait for the deadline ---
+// XRPL checks deadlines against the close time of the previous ledger, so wait with some margin
 const waitMs = (WAIT_SEC + 15) * 1000;
 console.log(`期限が過ぎるまで ${waitMs / 1000} 秒待ちます…`);
 await sleep(waitMs);
 
-// --- 4. 期限後の受け取りは失敗するはず ---
+// --- 4. Releasing after the deadline should fail ---
 const finish: EscrowFinish = {
   TransactionType: "EscrowFinish",
   Account: municipal.address,
@@ -65,7 +65,7 @@ const finish: EscrowFinish = {
 const late = await client.submitAndWait(finish, { wallet: municipal, autofill: true });
 console.log(`[期限後の EscrowFinish] 結果: ${resultCode(late)}（失敗するのが正しい）  ${EXPLORER}${late.result.hash}`);
 
-// --- 5. 期限後のキャンセルは成功し、donor に返る ---
+// --- 5. Cancelling after the deadline succeeds and returns the funds to donor ---
 assertSuccess(await client.submitAndWait(cancel, { wallet: municipal, autofill: true }), "EscrowCancel");
 console.log(`donor の残高（返還後）: ${await client.getXrpBalance(donor.address)} XRP`);
 

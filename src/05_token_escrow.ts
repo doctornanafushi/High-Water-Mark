@@ -1,7 +1,7 @@
-// ステップ5：模擬RLUSDでのエスクロー
-//   A. 100 RLUSD のエスクロー → 秘密の値を出して victim が受け取る
-//   B.  50 RLUSD のエスクロー（期限 約1分）→ 誰も請求しない → 期限後に返還
-// XRPのときとの違いは Amount が「通貨コード・発行者・数量」のオブジェクトになることだけ
+// Step 5: escrow with mock RLUSD
+//   A. 100 RLUSD escrow → secret revealed → victim receives it
+//   B.  50 RLUSD escrow (deadline ~1 min) → nobody claims → returned after the deadline
+// The only difference from XRP: Amount is an object {currency, issuer, value}
 import { type EscrowCreate, type EscrowFinish, type EscrowCancel, type Wallet } from "xrpl";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, sleep } from "./common.js";
 import { makeCondition, type CryptoCondition } from "./condition.js";
@@ -21,7 +21,7 @@ async function showBalances(label: string) {
   console.log(`  ${label}: donor ${d} / victim ${v}（模擬RLUSD）`);
 }
 
-// 秘密の値つき・期限つきのトークンエスクローを作り、そのSequenceを返す
+// Create a token escrow with a secret condition and a deadline; return its Sequence
 async function createTokenEscrow(from: Wallet, to: string, value: string, cc: CryptoCondition, cancelAfterSec: number) {
   const tx: EscrowCreate = {
     TransactionType: "EscrowCreate",
@@ -38,7 +38,7 @@ async function createTokenEscrow(from: Wallet, to: string, value: string, cc: Cr
 
 await showBalances("開始時");
 
-// --- A. 受け取り ---
+// --- A. Release ---
 console.log("\n[A] 請求 → 受け取り");
 const ccA = makeCondition();
 const seqA = await createTokenEscrow(donor, victim.address, "100", ccA, 600);
@@ -54,7 +54,7 @@ const finish: EscrowFinish = {
 assertSuccess(await client.submitAndWait(finish, { wallet: municipal, autofill: true }), "EscrowFinish");
 await showBalances("受け取り後");
 
-// --- B. 失効と返還 ---
+// --- B. Expiry and return ---
 console.log("\n[B] 未請求 → 失効 → 返還");
 const ccB = makeCondition();
 const seqB = await createTokenEscrow(donor, victim.address, "50", ccB, WAIT_SEC);

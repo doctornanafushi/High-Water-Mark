@@ -1,10 +1,10 @@
-// ステップ7：マルチシグのプログラム口座からエスクローを作る
-//   0. 「勝手に動かせない」ことを確認する
-//        - program 自身の鍵（マスターキー）で署名 → tefMASTER_DISABLED で拒否
-//        - donor 1人だけの署名            → tefBAD_QUORUM で拒否
-//   A. donor ＋ municipal の2人で署名 → 100 RLUSD のエスクロー → victim が受け取る
-//   B. 2人で署名 → 50 RLUSD のエスクロー（期限 約1分）→ 未請求 → 期限後に返還
-//      返還先は program（＝国の口座）。お金が他のドナーと混ざらない
+// Step 7: create escrows from the multisig program account
+//   0. show that nobody can move the funds alone
+//        - signed with program's own (master) key → rejected with tefMASTER_DISABLED
+//        - signed by donor alone              → rejected with tefBAD_QUORUM
+//   A. signed by donor + municipal → 100 RLUSD escrow → victim receives it
+//   B. signed by both → 50 RLUSD escrow (deadline ~1 min) → unclaimed → returned after the deadline
+//      It returns to program (= the national account), so funds never mix with other donors
 import { type EscrowCreate, type EscrowFinish, type EscrowCancel } from "xrpl";
 import { connect, loadWallet, rippleTimeAfter, assertSuccess, sleep } from "./common.js";
 import { makeCondition, type CryptoCondition } from "./condition.js";
@@ -29,7 +29,7 @@ async function showBalances(label: string) {
 function escrowTx(value: string, cc: CryptoCondition, cancelAfterSec: number): EscrowCreate {
   return {
     TransactionType: "EscrowCreate",
-    Account: program.address, // 作成元＝国のプログラム口座
+    Account: program.address, // creator = the national program account
     Destination: victim.address,
     Amount: tokenAmount(issuer.address, value),
     Condition: cc.condition,
@@ -39,7 +39,7 @@ function escrowTx(value: string, cc: CryptoCondition, cancelAfterSec: number): E
 
 await showBalances("開始時");
 
-// --- 0. 勝手に動かせないことの確認 ---
+// --- 0. Nobody can move the funds alone ---
 console.log("\n[0] 1人では動かせないことを確認");
 const probe = escrowTx("1", makeCondition(), 600);
 {
@@ -53,7 +53,7 @@ const probe = escrowTx("1", makeCondition(), 600);
   console.log(`  donor 1人だけで署名        → ${code}（拒否されるのが正しい）`);
 }
 
-// --- A. 2人で署名してエスクロー → 受け取り ---
+// --- A. Two signatures → escrow → release ---
 console.log("\n[A] 2人で署名してエスクロー → 受け取り");
 const ccA = makeCondition();
 const a = await submitMultisigned(client, escrowTx("100", ccA, 600), [donor, municipal]);
@@ -70,7 +70,7 @@ const finish: EscrowFinish = {
 assertSuccess(await client.submitAndWait(finish, { wallet: municipal, autofill: true }), "EscrowFinish");
 await showBalances("受け取り後");
 
-// --- B. 未請求 → 失効 → program に返還 ---
+// --- B. Unclaimed → expired → returned to program ---
 console.log("\n[B] 未請求 → 失効 → program に返還");
 const ccB = makeCondition();
 const b = await submitMultisigned(client, escrowTx("50", ccB, WAIT_SEC), [donor, municipal]);
@@ -78,7 +78,7 @@ assertSuccess(b.res, "EscrowCreate 50 RLUSD（マルチシグ）");
 await showBalances("ロック後");
 console.log(`  期限が過ぎるまで ${WAIT_SEC + 15} 秒待ちます…`);
 await sleep((WAIT_SEC + 15) * 1000);
-// EscrowCancel は誰が送ってもよい（ここでは victim が送っても、お金は program に戻る）
+// anyone may send EscrowCancel (even if victim sends it, the funds go back to program)
 const cancel: EscrowCancel = {
   TransactionType: "EscrowCancel",
   Account: victim.address,

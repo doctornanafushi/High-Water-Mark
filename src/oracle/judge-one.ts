@@ -1,4 +1,4 @@
-// 写真1枚を判定して結果を表示する
+// Judge one photo and print the result
 //   npm run judge -- oracle/images/sample.jpg
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -8,7 +8,7 @@ import { assess, CATEGORY_LABEL } from "./schema.js";
 try {
   process.loadEnvFile(".env");
 } catch {
-  /* .env がなければ環境変数をそのまま使う */
+  /* if there is no .env, use the environment variables as they are */
 }
 
 const path = process.argv[2];
@@ -21,7 +21,7 @@ const provider = getProvider();
 console.log(`判定中… (${provider.name} / ${provider.model})`);
 const j = await withRetry(() => provider.judge(path));
 
-// 同じ写真の使い回しを検出するためのハッシュ
+// hash to detect reuse of the same photo
 const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
 
 console.log(JSON.stringify(j, null, 2));

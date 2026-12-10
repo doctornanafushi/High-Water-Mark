@@ -1,15 +1,15 @@
-// 精度の検証：正解の浸水深が分かっている写真をまとめて判定し、誤差を集計する
+// Accuracy check: judge photos whose true flood depth is known, and summarise the errors
 //
-// 準備：
-//   oracle/images/      … 写真を置く
-//   oracle/labels.csv   … 正解ラベル（1行目は見出し）
+// Setup:
+//   oracle/images/      … put the photos here
+//   oracle/labels.csv   … ground-truth labels (first line is the header)
 //       file,true_depth_cm,above_floor
 //       house01.jpg,120,true
-//       house02.jpg,0,false      ← 床下浸水
-//       house03.jpg,0,none       ← 浸水被害の写真ではない（被害なし）
+//       house02.jpg,0,false      ← flooded below floor
+//       house03.jpg,0,none       ← not a flood-damage photo (no damage)
 //
-// 実行：npm run evaluate
-// 結果：oracle/results-<プロバイダ>-<モデル>.csv と、画面に集計（平均誤差・区分の一致率・範囲に入った率）
+// Run: npm run evaluate
+// Output: oracle/results-<provider>-<model>.csv and a summary (mean error, category match, in-range rate)
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { getProvider, withRetry } from "./providers.js";
@@ -18,20 +18,20 @@ import { assess, categoryFromDepth, CATEGORY_LABEL, CATEGORY_RANK, type DamageCa
 try {
   process.loadEnvFile(".env");
 } catch {
-  /* .env がなければ環境変数をそのまま使う */
+  /* if there is no .env, use the environment variables as they are */
 }
 
 const DIR = "oracle";
-const INTERVAL_MS = Number(process.env.INTERVAL_MS ?? 13000); // 無料枠（1分5回）向けに1枚ごとに待つ
+const INTERVAL_MS = Number(process.env.INTERVAL_MS ?? 13000); // wait between photos for the free tier (5 requests/min)
 
 const rows = readFileSync(join(DIR, "labels.csv"), "utf8")
   .trim()
   .split("\n")
   .slice(1)
-  .filter((l) => l.trim() && !l.trim().startsWith("#")) // 空行と # で始まる行は無視
+  .filter((l) => l.trim() && !l.trim().startsWith("#")) // ignore empty lines and lines starting with #
   .map((l) => l.split(",").map((s) => s.trim()))
   .filter(([file, depth, above]) => {
-    // 正解がまだ書かれていない行は飛ばす（空欄を「0cm・床下」と誤解しないため）
+    // skip rows with no ground truth yet (so a blank is not read as "0 cm, below floor")
     if (!depth || !above) {
       console.log(`  正解が未記入なのでスキップ: ${file}`);
       return false;
@@ -45,7 +45,7 @@ const rows = readFileSync(join(DIR, "labels.csv"), "utf8")
 const provider = getProvider();
 console.log(`${rows.length}枚を判定します (${provider.name} / ${provider.model})\n`);
 
-// 判定結果のキャッシュ。途中で止めても、やり直すときは判定済みの写真をAPIに送らない（1日の上限の節約）
+// cache of judgements: when rerun, already-judged photos are not sent to the API again (saves the daily quota)
 const cacheFile = join(DIR, `cache-${provider.name}-${provider.model}.json`);
 const cache: Record<string, Judgement> = existsSync(cacheFile) ? JSON.parse(readFileSync(cacheFile, "utf8")) : {};
 
@@ -54,7 +54,7 @@ const out: string[] = [
 ];
 let sumErr = 0, catMatch = 0, inRange = 0, safe = 0, review = 0, done = 0;
 
-let fromCacheLast = false; // 直前の写真がキャッシュ済みなら待たない
+let fromCacheLast = false; // no wait if the previous photo came from the cache
 for (const r of rows) {
   fromCacheLast = false;
   try {
@@ -73,8 +73,8 @@ for (const r of rows) {
     const trueCat: DamageCategory = r.trueNone ? "NONE" : categoryFromDepth(r.trueDepth, r.trueAbove);
     const a = assess(j);
     const predCat = a.category;
-    // 「下限で先払いしたら払いすぎにならないか」
-    //   = 要確認で止まる、または 下限の区分が正解の区分より重くない
+    // "Would an advance on the lower bound overpay?"
+    //   = stopped for review, OR the lower-bound category is not heavier than the true category
     const lowerSafe = a.needsReview || CATEGORY_RANK[a.lowerCategory] <= CATEGORY_RANK[trueCat];
     if (a.needsReview) review++;
 

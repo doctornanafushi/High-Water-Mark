@@ -1,5 +1,5 @@
-// キーパーの本体（12_keeper.ts とダッシュボードの両方から使う）
-//   未請求のエスクローのうち、期限（CancelAfter）を過ぎたものに EscrowCancel を送って作成元に返還する
+// Keeper core (used by both 12_keeper.ts and the dashboard)
+//   For unclaimed escrows past CancelAfter, send EscrowCancel to return the funds to the creator
 import type { Client, EscrowCancel, Wallet } from "xrpl";
 import { resultCode } from "./credential.js";
 import { loadEscrows, upsertEscrow } from "./escrow-store.js";

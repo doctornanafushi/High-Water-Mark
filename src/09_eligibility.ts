@@ -1,19 +1,19 @@
-// ステップ9：受給資格の検証（被害オラクル ＋ IDブリッジ）
-//   1. 模擬データからゾーンごとの被害スコアを計算して、地図を表示
-//   2. スコアのハッシュを、オラクル口座からチェーンに刻む（後から書き換えられないように）
-//   3. いろいろな申請を判定する
-//        A 本物の被災者（3つの情報源が一致）          → 50%先払い
-//        B 衛星SARが見逃したゾーンの被災者（2つ一致）  → 30%先払い
-//        C 浸水していない高台の住民が、他人の浸水写真で申請 → 却下
-//        D 他人の住所で申請                             → 却下
-//        E 本人だが、登録していない口座への振込を要求    → 却下
-//        F 鉄筋5階建ての住民                            → 要確認（本調査へ）
-//        G 本物の住民だが、浸水していない家の写真        → 要確認（不正・誤提出）
-//        H 床上か微妙な写真 → 陪審の投票が0.5付近         → 要確認（人の確認へ）
-//        I 床上か微妙な写真 → 陪審が床上と判断             → 先払い
-//   4. 結果を data/eligibility.json に保存（次のルールエンジンで使う）
+// Step 9: eligibility (damage oracle + ID bridge)
+//   1. compute a damage score per zone from the mock data and print the map
+//   2. anchor the score hash on-chain from the oracle account (so it cannot be rewritten later)
+//   3. decide a set of claims
+//        A genuine victim (3 sources agree)                      → 50% advance
+//        B victim in a zone the satellite SAR missed (2 agree)   → 30% advance
+//        C resident of dry high ground using someone else's flood photo → reject
+//        D claim with someone else's address                    → reject
+//        E real person, but asks to be paid to an unregistered wallet → reject
+//        F resident of a 5-storey RC building                   → review (field survey)
+//        G real resident, but a photo of a house that was not flooded → review (fraud or mistake)
+//        H borderline above-floor photo → jury vote near 0.5    → review (human check)
+//        I borderline above-floor photo → jury says above floor → advance
+//   4. save the results to data/eligibility.json (used by the rule engine next)
 //
-//   NO_CHAIN=1 npm run eligibility で、チェーンに刻む部分を飛ばせる
+//   NO_CHAIN=1 npm run eligibility skips the on-chain anchoring
 import { writeFileSync } from "node:fs";
 import { convertStringToHex, type AccountSet } from "xrpl";
 import { connect, loadWallet, addWallets, hasWallet, assertSuccess } from "./common.js";
@@ -23,13 +23,13 @@ import { decide, needsJury, type Decision } from "./eligibility/decide.js";
 import { aggregate, loadWeights, type JuryResult } from "./oracle/jury-vote.js";
 import { CATEGORY_LABEL, type Judgement } from "./oracle/schema.js";
 
-// --- 1. 被害スコア ---
+// --- 1. Damage scores ---
 const { disasterId, zones, hash } = scoreZones();
 console.log(`災害 ${disasterId} のゾーン別 被害区分（衛星SAR・水理モデル・住民報告を統合）`);
 printMap(zones);
 console.log(`スコアのハッシュ: ${hash}\n`);
 
-// --- 2. チェーンに刻む ---
+// --- 2. Anchor on-chain ---
 if (!process.env.NO_CHAIN) {
   const client = await connect();
   let oracle;
@@ -39,7 +39,7 @@ if (!process.env.NO_CHAIN) {
     addWallets({ oracle });
     console.log(`oracle 口座を作成しました: ${oracle.address}`);
   }
-  // 何も変えない AccountSet に Memo を付けて、ハッシュだけを記録する
+  // an AccountSet that changes nothing, carrying only the hash in a Memo
   const tx: AccountSet = {
     TransactionType: "AccountSet",
     Account: oracle.address,
@@ -55,13 +55,13 @@ if (!process.env.NO_CHAIN) {
   console.log("");
 }
 
-// --- 3. 申請の判定 ---
+// --- 3. Decide the claims ---
 const residents = loadResidents();
 const VICTIM = hasWallet("victim") ? loadWallet("victim").address : "rVICTIM_PLACEHOLDER";
 const OTHER = hasWallet("municipal") ? loadWallet("municipal").address : "rOTHER_PLACEHOLDER";
 const walletOf = (w: string) => (w === "victim" ? VICTIM : null);
 
-// 写真の判定結果（実際の写真判定の結果をもとにした値。npm run judge の出力に差し替えられる）
+// photo judgements (based on real model outputs; can be replaced by the output of npm run judge)
 const photo = (depth: number, min: number, max: number, conf: number, src: Judgement["level_source"] = "water_mark"): Judgement => ({
   is_flood_damage_photo: true, scene: "indoor", water_above_floor: depth > 0, level_source: src,
   depth_above_floor_cm: depth, depth_min_cm: min, depth_max_cm: max, confidence: conf,
@@ -73,7 +73,7 @@ const noFlood: Judgement = {
 };
 
 const r = (id: string) => residents.find((x) => x.id === id)!;
-// 陪審の投票（5モデルの実際の判定結果。H は pic13、I は pic1 の投票）
+// jury votes (real outputs of the 5 models; H uses pic13, I uses pic1)
 const weights = loadWeights();
 const juryH = aggregate({ "gemini-3.8-flash": 1, "gemini-3.6-flash": 1, "gemini-3.5-flash-lite": 0, "gemma-4-31b-it": 1, "claude-sonnet-5-5": 0 }, weights);
 const juryI = aggregate({ "gemini-3.8-flash": 1, "gemini-3.6-flash": 1, "gemini-3.5-flash-lite": 0, "gemma-4-31b-it": 1, "claude-sonnet-5-5": 1 }, weights);
@@ -90,12 +90,12 @@ const cases: { label: string; claim: { id: string; claimed_address: string; wall
   { label: "H 微妙な写真・陪審が割れる",       claim: { id: "MOCK-0001", claimed_address: r("MOCK-0001").address, wallet: VICTIM }, photo: borderline, jury: juryH },
   { label: "I 微妙な写真・陪審が床上",         claim: { id: "MOCK-0001", claimed_address: r("MOCK-0001").address, wallet: VICTIM }, photo: borderline, jury: juryI },
 ];
-// デモでは Testnet の口座が1つしかないので、B・C・F の住民も victim 口座を登録口座として扱う
+// the demo has only one Testnet victim account, so residents B, C and F use the victim account as their registered wallet
 for (const res of residents) if (["MOCK-0003", "MOCK-0004", "MOCK-0005"].includes(res.id)) res.wallet = "victim";
 
 const results: (Decision & { label: string })[] = [];
 for (const c of cases) {
-  // 1枚の判定で決めきれない写真だけ陪審に回す
+  // only photos a single model cannot settle go to the jury
   const jury = c.photo && needsJury(c.photo) ? c.jury : undefined;
   const d = decide(c.claim, c.photo, zones, residents, walletOf, jury);
   results.push({ label: c.label, ...d });

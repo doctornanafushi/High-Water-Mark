@@ -1,12 +1,12 @@
-// ステップ10：4つのプログラム口座（国・県・市・海外NGO）と、2人目の被災者口座を用意する
-//   各プログラム口座：
-//     - 模擬RLUSDのトラストライン
-//     - マルチシグ（そのドナーの署名者 ＋ 自治体）、2人そろわないと動かない
-//     - data/programs.json の pool の額を拠出
-//     - マスターキーを無効化
-//   victim2：2人目の被災者（申請Bの MOCK-0003 用）。トラストラインを張る
+// Step 10: set up the 4 program accounts (national, prefecture, city, international NGO) and a second victim account
+//   Each program account:
+//     - an RLUSD trust line
+//     - multisig (that donor's signer + the municipality); nothing moves without both
+//     - funded with the pool amount from data/programs.json
+//     - master key disabled (the same transaction's Memo records the hash of this program's rules)
+//   victim2: the second victim (claim B, MOCK-0003). Opens a trust line
 //
-// 作成済みの口座は飛ばすので、何度実行しても大丈夫
+// Accounts that already exist are skipped, so this is safe to rerun
 import {
   AccountSetAsfFlags,
   type AccountSet,
@@ -17,11 +17,12 @@ import {
 } from "xrpl";
 import { connect, loadWallet, addWallets, hasWallet, assertSuccess, sleep } from "./common.js";
 import { tokenAmount, tokenBalance, rlusdIssuer, isRealRlusd, loadTreasury } from "./token.js";
-import { loadPrograms } from "./rules/engine.js";
+import { loadPrograms, ruleHash, RULES_MEMO_TYPE } from "./rules/engine.js";
+import { convertStringToHex } from "xrpl";
 
 const client = await connect();
 const issuer = { address: rlusdIssuer() };
-// 拠出の出どころ：本物のRLUSDなら受け皿口座、模擬なら自分の発行者
+// source of funds: the treasury for real RLUSD, our own issuer for mock RLUSD
 const funder = isRealRlusd() ? loadTreasury() : loadWallet("issuer");
 if (!funder) throw new Error("受け皿口座がありません。npm run treasury を実行してください");
 const municipal = loadWallet("municipal");
@@ -32,7 +33,7 @@ async function ensureWallet(name: string): Promise<{ wallet: Wallet; created: bo
   const { wallet } = await client.fundWallet();
   addWallets({ [name]: wallet });
   console.log(`  ${name} を作成: ${wallet.address}`);
-  await sleep(1500); // フォーセットに優しく
+  await sleep(1500); // be gentle with the faucet
   return { wallet, created: true };
 }
 
@@ -41,19 +42,19 @@ async function trust(w: Wallet, label: string) {
   assertSuccess(await client.submitAndWait(tx, { wallet: w, autofill: true }), `TrustSet ${label}`);
 }
 
-// --- 被災者A（本物のRLUSDモードでは 04 を飛ばすので、ここでトラストラインを張る）---
+// --- Victim A (real-RLUSD mode skips step 04, so open the trust line here) ---
 if (isRealRlusd()) {
   const v = loadWallet("victim");
   const lines = await client.getBalances(v.address);
   if (!lines.some((b) => b.issuer === issuer.address)) await trust(v, "victim");
 }
 
-// --- 2人目の被災者 ---
+// --- Second victim ---
 console.log("被災者口座");
 const v2 = await ensureWallet("victim2");
 if (v2.created) await trust(v2.wallet, "victim2");
 
-// --- プログラム口座 ---
+// --- Program accounts ---
 for (const p of loadPrograms()) {
   console.log(`\n${p.name}`);
   const signer = (await ensureWallet(p.signer)).wallet;
@@ -84,8 +85,19 @@ for (const p of loadPrograms()) {
   };
   assertSuccess(await client.submitAndWait(fund, { wallet: funder, autofill: true }), `拠出 ${p.pool} RLUSD`);
 
-  const dis: AccountSet = { TransactionType: "AccountSet", Account: prog.address, SetFlag: AccountSetAsfFlags.asfDisableMaster };
-  assertSuccess(await client.submitAndWait(dis, { wallet: prog, autofill: true }), "マスターキー無効化");
+  // Record the rules hash in the last transaction, the one that disables the master key
+  //   → anyone can check that the rules have not changed since this account went live
+  const hash = ruleHash(p);
+  const dis: AccountSet = {
+    TransactionType: "AccountSet",
+    Account: prog.address,
+    SetFlag: AccountSetAsfFlags.asfDisableMaster,
+    Memos: [{ Memo: {
+      MemoType: convertStringToHex(RULES_MEMO_TYPE),
+      MemoData: convertStringToHex(JSON.stringify({ program: p.key, sha256: hash })),
+    } }],
+  };
+  assertSuccess(await client.submitAndWait(dis, { wallet: prog, autofill: true }), `マスターキー無効化 ＋ ルールのハッシュ ${hash.slice(0, 12)}…`);
 }
 
 console.log("\n準備完了");

@@ -1,16 +1,16 @@
-// ステップ6：国のプログラム口座（マルチシグ）を作る
+// Step 6: create the national program account (multisig)
 //
-//   program … 国の拠出金を入れておく口座。エスクローの作成元になる
-//   署名者  … donor（国の担当者）と municipal（自治体）。2人そろわないと送金できない
+//   program … holds the national funds; it is the creator of every escrow
+//   signers … donor (national officer) and municipal; both must sign to move funds
 //
-//   1. program を作る
-//   2. 模擬RLUSDのトラストラインを張る（マスターキーが使えるうちに）
-//   3. SignerListSet で署名者と必要な署名数（2）を登録する
-//   4. 発行者が program に 500 模擬RLUSD を入れる（＝国からの拠出）
-//   5. マスターキーを無効化する → 以後、program の鍵だけでは何もできない
+//   1. create program
+//   2. open the mock RLUSD trust line (while the master key still works)
+//   3. register the signers and the required quorum (2) with SignerListSet
+//   4. the issuer sends 500 mock RLUSD to program (= the national contribution)
+//   5. disable the master key → from now on program's own key can do nothing
 //
-// ※ 一度マスターキーを無効化すると元に戻すにはマルチシグが必要。やり直したいときは
-//    .wallets.json から "program" の行を消して再実行すれば、新しい口座が作られる
+// Note: once the master key is disabled, undoing it needs the multisig. To start over,
+//    delete the "program" entry from .wallets.json and rerun; a new account is created
 import {
   AccountSetAsfFlags,
   type AccountSet,
@@ -32,12 +32,12 @@ const issuer = loadWallet("issuer");
 const donor = loadWallet("donor");
 const municipal = loadWallet("municipal");
 
-// --- 1. プログラム口座 ---
+// --- 1. Program account ---
 const program = (await client.fundWallet()).wallet;
 addWallets({ program });
 console.log(`program（国のプログラム口座）: ${program.address}`);
 
-// --- 2. トラストライン ---
+// --- 2. Trust line ---
 const trust: TrustSet = {
   TransactionType: "TrustSet",
   Account: program.address,
@@ -45,11 +45,11 @@ const trust: TrustSet = {
 };
 assertSuccess(await client.submitAndWait(trust, { wallet: program, autofill: true }), "TrustSet program");
 
-// --- 3. 署名者の登録 ---
+// --- 3. Register signers ---
 const signerList: SignerListSet = {
   TransactionType: "SignerListSet",
   Account: program.address,
-  SignerQuorum: 2, // 必要な重みの合計。各署名者の重みは1なので「2人とも必要」
+  SignerQuorum: 2, // required total weight; each signer has weight 1, so both are needed
   SignerEntries: [
     { SignerEntry: { Account: donor.address, SignerWeight: 1 } },
     { SignerEntry: { Account: municipal.address, SignerWeight: 1 } },
@@ -57,7 +57,7 @@ const signerList: SignerListSet = {
 };
 assertSuccess(await client.submitAndWait(signerList, { wallet: program, autofill: true }), "SignerListSet");
 
-// --- 4. 国からの拠出（ここでは発行者から直接入れる）---
+// --- 4. National contribution (sent directly from the issuer here) ---
 const fund: Payment = {
   TransactionType: "Payment",
   Account: issuer.address,
@@ -67,7 +67,7 @@ const fund: Payment = {
 assertSuccess(await client.submitAndWait(fund, { wallet: issuer, autofill: true }), "Payment（拠出）");
 console.log(`program の模擬RLUSD残高: ${await tokenBalance(client, program.address, issuer.address)}`);
 
-// --- 5. マスターキー無効化 ---
+// --- 5. Disable the master key ---
 const disable: AccountSet = {
   TransactionType: "AccountSet",
   Account: program.address,

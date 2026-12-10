@@ -1,13 +1,13 @@
-// 陪審（複数モデル）の重みつき多数決 —— ニッツァン・パルーシュ（Nitzan–Paroush）の決定規則
+// Weighted majority vote of the jury (several models) — the Nitzan–Paroush decision rule
 //
-//   各モデル i の正答率 p_i から重み w_i = ln(p_i / (1 − p_i)) を決め、正規化 ŵ_i = w_i / Σw。
-//   「床上」と投票したモデルの ŵ の合計 S を計算して
-//     S > 0.55        → 床上
-//     S < 0.45        → 床下
-//     0.45 ≤ S ≤ 0.55 → 要確認（人に回す）
-//   15枚の予備実験では、自動判定を誤った写真はどちらも S ≈ 0.491 だった。
+//   From each model's accuracy p_i, weight w_i = ln(p_i / (1 − p_i)), normalised ŵ_i = w_i / Σw.
+//   S = sum of ŵ over the models that voted "above floor"
+//     S > 0.55        → above floor
+//     S < 0.45        → below floor
+//     0.45 ≤ S ≤ 0.55 → review (send to a human)
+//   In the 15-photo pilot, both photos the automatic rule got wrong had S ≈ 0.491.
 //
-//   重みは oracle/jury-votes.csv（npm run jury の出力）から計算して data/jury-weights.json に保存する。
+//   Weights are computed from oracle/jury-votes.csv (output of npm run jury) and saved to data/jury-weights.json.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
 export const REVIEW_BAND: [number, number] = [0.45, 0.55];
@@ -22,7 +22,7 @@ export interface JuryWeights {
 export type JuryDecision = "FLOOR" | "NO_FLOOR" | "REVIEW";
 export interface JuryResult { score: number; decision: JuryDecision; votes: Record<string, 0 | 1> }
 
-// jury-votes.csv から重みを作る（laplace=true なら (正解+1)/(n+2) で p を求める）
+// build weights from jury-votes.csv (if laplace=true, p = (correct+1)/(n+2))
 export function computeWeights(csvPath = "oracle/jury-votes.csv", laplace = false): JuryWeights {
   const [head, ...lines] = readFileSync(csvPath, "utf8").trim().split("\n");
   const cols = head.split(",");
@@ -34,9 +34,9 @@ export function computeWeights(csvPath = "oracle/jury-votes.csv", laplace = fals
     const valid = rows.filter((r) => r[vi] !== "");
     const correct = valid.filter((r) => r[vi] === r[truthIdx]).length;
     const p = laplace ? (correct + 1) / (valid.length + 2) : correct / valid.length;
-    const pc = Math.min(Math.max(p, 1e-6), 1 - 1e-6); // p=0,1 で発散しないように
+    const pc = Math.min(Math.max(p, 1e-6), 1 - 1e-6); // avoid divergence at p = 0 or 1
     return { model: m, correct, p, w: Math.log(pc / (1 - pc)), normalized: 0 };
-  }).filter((x) => x.w > 0); // 正答率が5割以下のモデルは陪審に入れない
+  }).filter((x) => x.w > 0); // models with accuracy ≤ 50% are left out of the jury
   const sum = out.reduce((s, x) => s + x.w, 0);
   for (const x of out) x.normalized = x.w / sum;
   return { source: csvPath, n: rows.length, laplace, models: out };
@@ -47,7 +47,7 @@ export function loadWeights(path = "data/jury-weights.json"): JuryWeights {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-// 各モデルの投票（床上=1 / 床下=0）をまとめる。投票していないモデルの重みは除いて正規化し直す
+// combine the votes (above floor = 1 / below = 0); re-normalise without models that did not vote
 export function aggregate(votes: Record<string, 0 | 1>, weights: JuryWeights): JuryResult {
   const present = weights.models.filter((m) => m.model in votes);
   const sum = present.reduce((s, m) => s + m.w, 0);
@@ -56,7 +56,7 @@ export function aggregate(votes: Record<string, 0 | 1>, weights: JuryWeights): J
   return { score: Math.round(score * 1e5) / 1e5, decision, votes };
 }
 
-// npm run jury-weights で実行されたとき：重みを計算・保存し、15枚での結果を表示
+// when run as npm run jury-weights: compute and save the weights, and print the result on the 15 photos
 if (process.argv[1]?.endsWith("jury-vote.ts")) {
   const wts = computeWeights("oracle/jury-votes.csv", process.env.LAPLACE === "1");
   writeFileSync("data/jury-weights.json", JSON.stringify(wts, null, 2));

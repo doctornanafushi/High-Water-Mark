@@ -66,6 +66,22 @@ The demo video was recorded on **real Testnet RLUSD** (issuer `rpcFL7MzZvGYFCiho
 
 Victim B's prefectural advance was created at 16:49:12 UTC with `CancelAfter` 16:50:41 UTC and returned at 16:51:12 UTC — during the recording. `npm run verify-evidence` re-checks all of these hashes on Testnet.
 
+In every new run, the last step (`npm run verify-programs`) reads each program account back from the ledger and checks its SignerList (quorum 2: donor + municipality), its disabled master key, and the SHA-256 of its rules anchored in a Memo when the account went live. See [docs/DESIGN.md §3a](docs/DESIGN.md) for what still runs off-chain and how each part is checked.
+
+## Where to look in the code
+
+Start with the file in **bold** for each layer. Code comments are in English; console output is in Japanese, because the flow is written for a Japanese municipality.
+
+| Layer | Read this | Then |
+|---|---|---|
+| 1. Eligibility | **`src/eligibility/decide.ts`** — one claim → ADVANCE / REVIEW / REJECT | `eligibility/zones.ts` (SAR + hydraulic model + reports), `eligibility/id-bridge.ts`, `oracle/schema.ts` (flood depth → category, decided by rules not by the AI), `oracle/jury-vote.ts` (Nitzan–Paroush weighted jury), `credential.ts` (XLS-70 damage certificate), `09_eligibility.ts` (zone-score hash Memo) |
+| 2. Programmable payout | **`src/rules/engine.ts`** — entitlement, advance on the lower bound | `11_advance.ts` (provisional credential → advance escrows), `13_final.ts` (final credential → remaining payout, withheld secrets, clawback), `condition.ts` (PREIMAGE-SHA-256) |
+| 3. Multi-tier donors | **`src/10_programs_setup.ts`** — one multisig program account per donor, master key disabled, rules hash Memo | `multisig.ts`, `data/programs.json`, `verify-programs.ts` |
+| 4. Expiry & return | **`src/keeper-lib.ts`** — `EscrowCancel` after `CancelAfter`, funds back to the creating donor | `12_keeper.ts`, `13_final.ts` (why "not paying" means "never revealing the secret") |
+| Everything together | **`src/demo.ts`** | `dashboard/server.ts` (balances read straight from Testnet) |
+
+`src/01`–`08` are the single-primitive prototypes I wrote first to learn each XRPL feature. **[docs/PROTOTYPES.md](docs/PROTOTYPES.md)** shows what each one proved and how it was integrated into the system above.
+
 ## Quick start
 
 ### Docker (no API keys needed)
@@ -132,17 +148,22 @@ src/
   multisig.ts             multisigned submission
   condition.ts            PREIMAGE-SHA-256 crypto-conditions
   keeper-lib.ts           expiry & return
-  01_ … 13_*.ts           step-by-step scripts (each layer can be run alone)
+  01_ … 08_*.ts           prototypes: one XRPL primitive each (see docs/PROTOTYPES.md)
+  09_ … 13_*.ts           the integrated flow: eligibility, programs, advance, keeper, final
+  verify-*.ts             re-check program accounts and recorded transactions on Testnet
 data/
   programs.json           donor programs and their conditions
   area.json reports.json residents.json survey.json   synthetic data (fictional city)
   jury-weights.json       jury weights computed from our evaluation
-docs/DESIGN.md            assumptions, threat model, production requirements
+docs/DESIGN.md            assumptions, off-chain parts, threat model, production requirements
+docs/PROTOTYPES.md        how the prototypes were integrated
+docs/evidence.json        transactions of the recorded real-RLUSD run
 ```
 
 ## Honest notes
 
 - **Real Testnet RLUSD or mock RLUSD.** The demo video runs on **real Testnet RLUSD** (issuer `rpcFL7MzZvGYFCihoUx9nrhhgAp4nSDdvG`, which enables `AllowTrustLineLocking`, so XLS-85 token escrow works). Because the RLUSD faucet gives 100 RLUSD per day, every amount is scaled to 1/25 in that mode (pools: 40 / 24 / 12 / 8 RLUSD). The Docker image uses a mock token with the same currency code from our own issuer, so judges can run it without any manual faucet step; `RLUSD_MODE=real` switches to real RLUSD.
+- **Prototypes first.** The single-primitive prototypes (`src/01`–`08`) were written before the coding sessions to learn XRPL; [docs/PROTOTYPES.md](docs/PROTOTYPES.md) shows how they were integrated.
 - **All identities, places and damage data are synthetic.** The city 「かわべ市」 does not exist.
 - The hydraulic model is deliberately simple; flood photos used for evaluation are not included in this repository (copyright).
 - See [`docs/DESIGN.md`](docs/DESIGN.md) for the threat model and what a real deployment would require.

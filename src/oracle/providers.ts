@@ -1,6 +1,6 @@
-// 画像判定のプロバイダ。今はGeminiだけ。Claudeを足すときはここに関数を1つ追加する
-//   入力：画像ファイルのパス
-//   出力：schema.ts の Judgement（どのプロバイダでも同じ形）
+// Image-judging providers (Gemini, Gemma, Claude). Add a provider by adding one function here
+//   Input: path to an image file
+//   Output: the Judgement from schema.ts (same shape for every provider)
 import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
@@ -8,25 +8,25 @@ import { extname } from "node:path";
 import { JUDGEMENT_SCHEMA, PROMPT, type Judgement } from "./schema.js";
 
 export interface Provider {
-  name: string;  // 例: "gemini"
-  model: string; // 例: "gemini-2.5-flash"
+  name: string;  // e.g. "gemini"
+  model: string; // e.g. "gemini-3.8-flash"
   judge(imagePath: string): Promise<Judgement>;
 }
 
-// 拡張子ではなくファイルの先頭バイト（マジックナンバー）で画像の種類を判定する。
-// .png なのに中身がJPEG、のようなファイルが混ざっていても正しく送れる
+// Detect the image type from the first bytes (magic number), not the extension,
+// so a JPEG saved as .png is still sent correctly
 function mimeType(path: string): string {
   const b = readFileSync(path).subarray(0, 12);
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
   if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
   if (b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP") return "image/webp";
   if (b.subarray(4, 12).toString().startsWith("ftypavif")) return "image/avif";
-  // 判定できなければ拡張子で推測
+  // fall back to the extension if unknown
   const ext = extname(path).toLowerCase();
   return ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
 }
 
-// モデルの返答からJSONを取り出す（Gemmaなどスキーマ指定が使えないモデル用）
+// extract JSON from the model's reply (for models like Gemma that do not support a response schema)
 function extractJson(text: string): Judgement {
   const cleaned = text.replace(/```(?:json)?/g, "").trim();
   const start = cleaned.indexOf("{");
@@ -42,21 +42,21 @@ function extractJson(text: string): Judgement {
 export function geminiProvider(modelOverride?: string): Provider {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error(".env に GEMINI_API_KEY を設定してください");
-  // モデル名は .env の GEMINI_MODEL で変えられる。使えるモデルは AI Studio で確認すること
+  // the model can be changed with GEMINI_MODEL in .env; check available models in AI Studio
   const model = modelOverride ?? process.env.GEMINI_MODEL ?? "gemini-3.8-flash";
   const isGemma = model.startsWith("gemma");
-  // 1リクエストの待ち時間の上限。これを超えたら打ち切って再試行する（固まるのを防ぐ）
+  // per-request timeout; abort and retry beyond this (prevents hangs)
   const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS ?? 90_000);
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: timeoutMs } });
 
-  // 考える量。LOWにすると速くなる（MINIMAL / LOW / MEDIUM / HIGH）
+  // thinking level; LOW is faster (MINIMAL / LOW / MEDIUM / HIGH)
   const level = (process.env.GEMINI_THINKING ?? "LOW").toUpperCase() as keyof typeof ThinkingLevel;
 
   const config: GenerateContentConfig = isGemma
-    ? { temperature: 0 } // Gemmaはスキーマ指定と思考設定に未対応なので、プロンプトでJSONを指示する
+    ? { temperature: 0 } // Gemma supports neither a response schema nor thinking settings, so ask for JSON in the prompt
     : {
         responseMimeType: "application/json",
-        responseJsonSchema: JUDGEMENT_SCHEMA, // スキーマ通りのJSONで返させる
+        responseJsonSchema: JUDGEMENT_SCHEMA, // force JSON that follows the schema
         temperature: 0,
         thinkingConfig: { thinkingLevel: ThinkingLevel[level] },
       };
@@ -87,14 +87,14 @@ export function geminiProvider(modelOverride?: string): Provider {
   };
 }
 
-// Claude：構造化出力（output_config.format）でスキーマ通りのJSONを返させる
-//   ※ 最近のモデルは tool_choice でツールを強制する方法が使えないため、こちらを使う
+// Claude: structured output (output_config.format) returns JSON that follows the schema
+//   Note: recent models do not support forcing a tool via tool_choice, so this is used instead
 export function claudeProvider(modelOverride?: string): Provider {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error(".env に ANTHROPIC_API_KEY を設定してください");
   const model = modelOverride ?? process.env.CLAUDE_MODEL ?? "claude-sonnet-5-5";
   const client = new Anthropic({ apiKey, timeout: 90_000 });
-  // Claudeの構造化出力は「余計なキーを許さない」指定が必要
+  // Claude's structured output requires "no extra keys" (additionalProperties: false)
   const schema = { ...JUDGEMENT_SCHEMA, additionalProperties: false };
   return {
     name: "claude",
@@ -120,7 +120,7 @@ export function claudeProvider(modelOverride?: string): Provider {
   };
 }
 
-// "gemini:gemini-3.8-flash" や "claude:claude-sonnet-5-5" の形で指定する（モデル名だけでもよい）
+// specify as "gemini:gemini-3.8-flash" or "claude:claude-sonnet-5-5" (a bare model name also works)
 export function getProvider(spec = process.env.PROVIDER ?? "gemini"): Provider {
   const [name, model] = spec.includes(":") ? spec.split(":") : [spec, undefined];
   if (name === "gemini" || name === "gemma") return geminiProvider(model);
@@ -128,7 +128,7 @@ export function getProvider(spec = process.env.PROVIDER ?? "gemini"): Provider {
   throw new Error(`未対応のプロバイダ: ${spec}`);
 }
 
-// 無料枠のレート制限（429）に当たったら待ってやり直す
+// on a rate limit (429), wait and retry
 export async function withRetry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
   for (let i = 0; ; i++) {
     try {

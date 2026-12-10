@@ -1,9 +1,9 @@
-// 写真判定の「出力の形」と、浸水深 → 被害区分の変換ルール
+// The output shape of a photo judgement, and the flood depth → damage category rules
 //
-// 大事な設計方針：AIには「写真から読み取れる事実（浸水深の推定）」だけを答えさせる。
-// 被害区分の決定は、内閣府の基準をそのまま書いたこのファイルの関数で行う（AIに判断させない）。
+// Key design decision: the AI only reports what it can read from the photo (an estimated flood depth).
+// The damage category is decided by the functions in this file, which encode the Cabinet Office criteria (not by the AI).
 
-// AIに返させるJSON。GeminiとClaudeの両方で同じスキーマを使う
+// JSON the AI must return; Gemini and Claude use the same schema
 export const JUDGEMENT_SCHEMA = {
   type: "object",
   properties: {
@@ -86,11 +86,11 @@ Rules:
 - Write "evidence" in Japanese, and say which trace or water surface you used.`;
 
 // ---------------------------------------------------------------------------
-// 浸水深 → 被害区分（内閣府「災害に係る住家の被害認定基準運用指針」の浸水深による判定、
-// 木造・プレハブ戸建て1〜2階、外力なしの場合）
-//   床上1.8m以上 → 全壊 / 1m以上1.8m未満 → 大規模半壊 / 0.5m以上1m未満 → 中規模半壊
-//   床上0.5m未満 → 半壊 / 床下浸水 → 準半壊に至らない（一部損壊）
-// ※ 本番では最新の運用指針で数値を確認すること
+// Flood depth → damage category (Cabinet Office guideline for residential damage assessment, flood-depth method,
+// wooden / prefab detached houses of 1–2 storeys, no external force)
+//   ≥1.8 m above floor → fully destroyed / 1–1.8 m → large-scale half / 0.5–1 m → medium-scale half
+//   <0.5 m above floor → half-destroyed / below floor → partial damage (below semi-half)
+// Note: in production, check the numbers against the latest guideline
 // ---------------------------------------------------------------------------
 export type DamageCategory = "ZENKAI" | "DAIKIBO" | "CHUKIBO" | "HANKAI" | "ICHIBU" | "NONE";
 
@@ -103,26 +103,26 @@ export const CATEGORY_LABEL: Record<DamageCategory, string> = {
   NONE: "被害なし（浸水被害の写真ではない）",
 };
 
-// 区分の重さの順番（大きいほど支給額が多い）。払いすぎかどうかの比較に使う
+// severity order of the categories (higher = larger payout); used to detect overpayment
 export const CATEGORY_RANK: Record<DamageCategory, number> = {
   NONE: 0, ICHIBU: 1, HANKAI: 2, CHUKIBO: 3, DAIKIBO: 4, ZENKAI: 5,
 };
 
-// 区分の境目（cm）。推定の幅がこれをまたぐと「区分が確定しない」
+// category boundaries (cm); if the estimate range crosses one, the category is not settled
 const BOUNDARIES = [0, 50, 100, 180];
 
 export interface Assessment {
-  category: DamageCategory;      // 推定値での区分
-  lowerCategory: DamageCategory; // 推定の下限での区分（先払いの基準）
-  needsReview: boolean;          // 人の確認が必要か（先払いを止める）
-  reasons: string[];             // 要確認の理由
-  notes: string[];               // 参考情報（先払いは下限基準なので止めはしない）
+  category: DamageCategory;      // category of the point estimate
+  lowerCategory: DamageCategory; // category of the lower bound (the basis for the advance)
+  needsReview: boolean;          // needs a human check (stops the advance)
+  reasons: string[];             // reasons for review
+  notes: string[];               // notes (the advance uses the lower bound, so these do not stop it)
 }
 
-// AIの判定結果 → 区分と「要確認」かどうか。ここもAIではなくルールで決める
-//   要確認にするのは「そもそも払ってよいか」が怪しいときだけ：
-//     - 浸水被害の写真ではない / 確信度が低い / 床上か床下かが決まらない
-//   区分の境目（50, 100, 180cm）をまたぐだけなら、下限で先払いすれば払いすぎにならないので止めない
+// AI judgement → category and whether to review. Again decided by rules, not by the AI
+//   Review only when it is doubtful that anything should be paid at all:
+//     - not a flood-damage photo / low confidence / above vs below floor undecided
+//   Merely crossing a category boundary (50, 100, 180 cm) does not stop it: an advance on the lower bound cannot overpay
 export function assess(j: Judgement): Assessment {
   if (!j.is_flood_damage_photo) {
     return {

@@ -1,15 +1,15 @@
-// 共通の便利関数：Testnet接続、ウォレットの保存・読み込み、時刻変換など
+// Shared helpers: Testnet connection, saving/loading wallets, time conversion, etc.
 import { Client, Wallet, isoTimeToRippleTime, type TxResponse } from "xrpl";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
-// Testnetの接続先。1つ目がつながらなければ次を試す（.env の XRPL_URLS でカンマ区切りに上書きできる）
+// Testnet endpoints; if the first fails, try the next (override with comma-separated XRPL_URLS in .env)
 export const TESTNET_URLS = (process.env.XRPL_URLS ?? "wss://s.altnet.rippletest.net:51233,wss://testnet.xrpl-labs.com")
   .split(",").map((s) => s.trim()).filter(Boolean);
 export const TESTNET_URL = TESTNET_URLS[0];
 export const EXPLORER = "https://testnet.xrpl.org/transactions/";
-const WALLET_FILE = ".wallets.json"; // テスト用の鍵。Testnet専用なので本物の資産は絶対に入れないこと
+const WALLET_FILE = ".wallets.json"; // Test keys. Testnet only — never put real assets here
 
-// サーバーが一時的に応答しないことがあるので、接続先を切り替えながら数回やり直す
+// servers sometimes stop responding briefly, so retry a few times while switching endpoints
 export async function connect(rounds = 3): Promise<Client> {
   let lastErr: unknown;
   for (let round = 1; round <= rounds; round++) {
@@ -30,7 +30,7 @@ export async function connect(rounds = 3): Promise<Client> {
   throw lastErr;
 }
 
-type SavedWallets = Record<string, string>; // 名前 -> seed
+type SavedWallets = Record<string, string>; // name -> seed
 
 export function saveWallets(wallets: Record<string, Wallet>) {
   const data: SavedWallets = {};
@@ -38,7 +38,7 @@ export function saveWallets(wallets: Record<string, Wallet>) {
   writeFileSync(WALLET_FILE, JSON.stringify(data, null, 2));
 }
 
-// 既存の .wallets.json に口座を追加する（上書きしない）
+// add accounts to the existing .wallets.json (without overwriting)
 export function addWallets(wallets: Record<string, Wallet>) {
   const data: SavedWallets = existsSync(WALLET_FILE) ? JSON.parse(readFileSync(WALLET_FILE, "utf8")) : {};
   for (const [name, w] of Object.entries(wallets)) data[name] = w.seed!;
@@ -57,12 +57,12 @@ export function loadWallet(name: string): Wallet {
   return Wallet.fromSeed(data[name]);
 }
 
-// 「今から sec 秒後」をXRPLの時刻（2000-01-01起点の秒数）で返す
+// "sec seconds from now" in XRPL time (seconds since 2000-01-01)
 export function rippleTimeAfter(sec: number): number {
   return isoTimeToRippleTime(new Date(Date.now() + sec * 1000).toISOString());
 }
 
-// 取引結果のチェック。tesSUCCESS以外ならエラーにする
+// check a transaction result; throw unless tesSUCCESS
 export function assertSuccess(res: TxResponse, label: string) {
   const meta = res.result.meta;
   const code = typeof meta === "object" && meta ? meta.TransactionResult : "unknown";

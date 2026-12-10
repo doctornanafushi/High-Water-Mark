@@ -1,4 +1,4 @@
-// docs/evidence.json の取引ハッシュが Testnet 上に本当にあるか確認する
+// Check that the transaction hashes in docs/evidence.json really exist on Testnet
 //   npm run verify-evidence
 import { readFileSync } from "node:fs";
 import { connect, EXPLORER } from "./common.js";

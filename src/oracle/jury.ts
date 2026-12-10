@@ -1,17 +1,17 @@
-// 陪審（複数モデルの多数決）用のデータ集め
+// Data collection for the jury (multi-model majority vote)
 //
-//   oracle/labels.csv の写真を、複数のモデルで判定して「床上か床下か」の投票表を作る。
-//   統計（各モデルの正答率 p_i、誤りの相関、ニッツァン・パルーシュの重み、ポアソン二項分布の理論値）は
-//   この表から自分で計算する。
+//   Judges the photos in oracle/labels.csv with several models and builds an above/below-floor vote table.
+//   The statistics (each model's accuracy p_i, error correlation, Nitzan–Paroush weights, Poisson-binomial theory)
+//   are computed from this table separately.
 //
-//   使うモデルは .env の JURY_MODELS で指定（カンマ区切り、"プロバイダ:モデル名"）
-//     例) JURY_MODELS=gemini:gemini-3.8-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash-lite,gemma:gemma-4-31b-it,claude:claude-sonnet-5-5
+//   Models are set by JURY_MODELS in .env (comma-separated "provider:model")
+//     e.g. JURY_MODELS=gemini:gemini-3.8-flash,gemini:gemini-3.6-flash,gemini:gemini-3.5-flash-lite,gemma:gemma-4-31b-it,claude:claude-sonnet-5-5
 //
-//   判定結果は evaluate と同じキャッシュ（oracle/cache-<プロバイダ>-<モデル>.json）を使うので、
-//   evaluate で判定済みの写真はAPIを呼ばない。
+//   Uses the same cache as evaluate (oracle/cache-<provider>-<model>.json),
+//   so photos already judged by evaluate do not call the API.
 //
-//   出力：oracle/jury-votes.csv
-//     file, truth_floor(正解: 床上=1 / 床下・被害なし=0), 各モデルの vote(床上=1/床下=0), depth, min, conf
+//   Output: oracle/jury-votes.csv
+//     file, truth_floor (truth: above floor = 1 / below or no damage = 0), each model's vote (above = 1 / below = 0), depth, min, conf
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { getProvider, withRetry } from "./providers.js";
@@ -31,7 +31,7 @@ const rows = readFileSync(join(DIR, "labels.csv"), "utf8").trim().split("\n").sl
   .filter(([, d, a]) => d && a)
   .map(([file, , above]) => ({ file, truth: above === "true" ? 1 : 0 }));
 
-// 床上と判定したか（被害なしの写真は床下扱い）
+// judged above floor? (no-damage photos count as below floor)
 const vote = (j: Judgement) => (j.is_flood_damage_photo && j.water_above_floor && j.depth_above_floor_cm > 0 ? 1 : 0);
 
 const columns: { label: string; results: Record<string, Judgement | null> }[] = [];
@@ -66,7 +66,7 @@ for (const spec of specs) {
   columns.push({ label, results });
 }
 
-// --- 投票表を書き出す ---
+// --- Write the vote table ---
 const header = ["file", "truth_floor", ...columns.flatMap((c) => [`${c.label}_vote`, `${c.label}_depth`, `${c.label}_min`, `${c.label}_conf`])];
 const lines = [header.join(",")];
 for (const r of rows) {
@@ -79,7 +79,7 @@ for (const r of rows) {
 }
 writeFileSync(join(DIR, "jury-votes.csv"), lines.join("\n"));
 
-// --- 確認用に、投票だけの表を表示（統計は自分で計算する）---
+// --- Print the votes only, for a quick check (statistics are computed separately) ---
 console.log("\n投票（1=床上 / 0=床下・被害なし / -=エラー）");
 console.log(["file".padEnd(12), "正解", ...columns.map((_, i) => `M${i + 1}`)].join(" "));
 for (const r of rows) {

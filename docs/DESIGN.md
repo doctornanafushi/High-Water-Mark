@@ -32,6 +32,18 @@ High-Water Mark splits the process in two:
 | One certificate per victim per disaster; every donor reads the same one | Credentials (XLS-70): unique (subject, issuer, type); `tecDUPLICATE` | Each agency keeps its own copy → contradictions, triple inspections |
 | Oracle output cannot be silently changed later | Zone-score SHA-256 anchored in a Memo | Mutable rows |
 
+## 3a. What still runs off-chain, and how each part is checked
+
+Everything that moves money is enforced by the ledger. What remains off-chain is either a *judgement* (who is a victim, how badly) or a *trigger* that anyone could run. Each one leaves something on the ledger that can be checked later.
+
+| Off-chain part | What it decides | What it **cannot** do | How it is checked on-ledger |
+|---|---|---|---|
+| Damage oracle (SAR + hydraulic model + reports) | Per-zone damage score | Pay anyone | SHA-256 of the zone scores in an `AccountSet` Memo (`oracle/zone-scores/v1`); anyone can recompute it from the published data |
+| Photo AI + 5-model jury | Borderline photos → advance / human review | Raise a payout above the lower-bound category; decide a final payout | Only a *provisional* credential follows; the final amount needs the field survey (`HON` credential) |
+| Rule engine (`data/programs.json`) | Amount per category, household cap, advance ratio | Change a donor's rules after the account went live | SHA-256 of each program's rules in the Memo of the transaction that disabled its master key (`rules/program/v1`). `npm run verify-programs` recomputes it, and also checks the SignerList (quorum 2: donor + municipality) and the disabled master key |
+| Municipality (holds escrow secrets) | When to release a verified claim | Send funds anywhere but the fixed `Destination`; release after `CancelAfter`; act without the donor's signature on the program account | `Condition` / `Destination` / `CancelAfter` are fixed in each `EscrowCreate`; every program-account transaction needs 2 signatures |
+| Keeper | When to submit `EscrowCancel` | Choose where the money goes | `EscrowCancel` always returns funds to the escrow owner; anyone can submit it, so a missing keeper only delays the return |
+
 ## 4. Threat model
 
 | # | Threat | Mitigation in the PoC | Residual risk / production need |

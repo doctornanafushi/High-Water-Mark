@@ -1,29 +1,30 @@
-// 多層ドナーのルールエンジン
+// Multi-tier donor rule engine
 //
-//   各プログラム（国・県・市・海外NGO）は自分の条件を持つ：
-//     min_category            … 対象とする最も軽い区分（国は中規模半壊以上、など）
-//     amounts                 … 区分ごとの基本の支給額（被害度に応じた区分）
-//     single_household_factor … 単身世帯の倍率（実際の支援金制度では 3/4）
-//     repeat_bonus_ratio      … 繰り返し被災した世帯への上乗せ率
-//     household_cap           … 1世帯あたりの上限（そのプログラムから払う総額の上限）
-//     advance_ratio_max       … 先払い比率の上限
-//     advance_valid_sec       … 先払いエスクローの請求期限（デモ用に秒。本番は数か月）
+//   Each program (national, prefecture, city, international NGO) has its own conditions:
+//     min_category            … lightest category covered (national: medium-scale half-destroyed or worse, etc.)
+//     amounts                 … base amount per damage category
+//     single_household_factor … multiplier for single-person households (3/4 in the real support scheme)
+//     repeat_bonus_ratio      … bonus for households hit by a previous disaster
+//     household_cap           … cap per household (total this program pays)
+//     advance_ratio_max       … maximum advance ratio
+//     advance_valid_sec       … claim window of an advance escrow (seconds for the demo; months in production)
 //
-//   1世帯の総額（entitlement）：
-//     基本額 × 単身倍率（1人世帯なら）× (1 + 上乗せ率)（繰り返し被災なら）→ 世帯上限で頭打ち
-//   先払い：
-//     先払い率 = min(受給資格判定の比率(確信度で 0.5 / 0.3 / 0), プログラムの上限)
-//     先払い額 = 総額(推定の下限の区分) × 先払い率   ← 下限の区分なので払いすぎにならない
-//   後払い：
-//     後払い額 = 総額(本認定の区分) − 受け取り済み（本認定のときに計算する）
+//   Household entitlement:
+//     base × single factor (if 1 person) × (1 + bonus) (if repeat victim) → capped by household_cap
+//   Advance:
+//     ratio  = min(eligibility ratio (0.5 / 0.3 / 0 by confidence), program maximum)
+//     amount = entitlement(lower-bound category) × ratio   ← lower bound, so it cannot overpay
+//   Remaining payout:
+//     amount = entitlement(final category) − already received (computed at final certification)
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { CATEGORY_RANK, type DamageCategory } from "../oracle/schema.js";
 import type { Decision } from "../eligibility/decide.js";
 
 export interface Program {
   key: string;
   name: string;
-  signer: string; // マルチシグの署名者（ドナー側）。もう1人は自治体
+  signer: string; // multisig signer on the donor side; the other signer is the municipality
   pool: number;
   min_category: DamageCategory;
   amounts: Partial<Record<DamageCategory, number>>;
@@ -34,18 +35,18 @@ export interface Program {
   advance_valid_sec: number;
 }
 
-// 世帯の事情（模擬住民台帳と、チェーン上の罹災証明から分かること）
+// household facts (from the mock resident register and on-chain damage certificates)
 export interface HouseholdContext {
-  household: number;      // 世帯人数
-  repeatVictim: boolean;  // 別の災害の本認定の罹災証明も持っている
+  household: number;      // household size
+  repeatVictim: boolean;  // also holds a FINAL certificate for another disaster
 }
 
 export interface Entitlement {
   eligible: boolean;
   reason?: string;
   base: number;
-  total: number;          // 倍率・上乗せ・上限を反映した総額
-  notes: string[];        // 計算の内訳（ダッシュボード・ログ用）
+  total: number;          // total after factor, bonus and cap
+  notes: string[];        // breakdown of the calculation (for the dashboard and logs)
 }
 
 export interface Payout {
@@ -53,15 +54,15 @@ export interface Payout {
   eligible: boolean;
   reason?: string;
   category?: DamageCategory;
-  total?: number;   // 区分に対する総額（倍率・上乗せ・上限込み）
-  ratio?: number;   // 実際の先払い率
-  advance?: number; // 先払い額
+  total?: number;   // entitlement for the category (factor, bonus and cap included)
+  ratio?: number;   // actual advance ratio
+  advance?: number; // advance amount
   notes?: string[];
 }
 
 const floor2 = (x: number) => Math.floor(x * 100 + 1e-9) / 100;
 
-// 金額の縮小率。本物のRLUSD（1日100 RLUSDまで）で動かすときは既定で 1/25 にする
+// amount scale. With real RLUSD (100 RLUSD/day faucet) the default is 1/25
 export function amountScale(): number {
   if (process.env.AMOUNT_SCALE) return Number(process.env.AMOUNT_SCALE);
   return process.env.RLUSD_MODE === "real" ? 0.04 : 1;
@@ -80,7 +81,20 @@ export function loadPrograms(): Program[] {
   }));
 }
 
-// あるプログラムが、ある区分の世帯に払う総額
+// SHA-256 of a program's rules (after scaling), as JSON with sorted keys
+// recorded in a Memo when the program account is created, so anyone can check it later
+export const RULES_MEMO_TYPE = "rules/program/v1";
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === "object")
+    return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canonical((v as any)[k])]));
+  return v;
+}
+export function ruleHash(p: Program): string {
+  return createHash("sha256").update(JSON.stringify(canonical(p))).digest("hex");
+}
+
+// total that a program pays a household of a given category
 export function entitlement(p: Program, cat: DamageCategory, ctx: HouseholdContext): Entitlement {
   if (CATEGORY_RANK[cat] < CATEGORY_RANK[p.min_category]) {
     return { eligible: false, reason: `対象外の区分（${p.min_category} 以上が対象）`, base: 0, total: 0, notes: [] };

@@ -1,12 +1,12 @@
-// 罹災証明（XRPLのCredential）を扱う関数
+// Functions for damage certificates (XRPL Credentials, XLS-70)
 //
-// 設計：
-//   CredentialType = "RISAI:<災害ID>"           例: RISAI:KUMA2026
-//     → 発行者・対象・種類の組は1つしか作れないので、同じ災害での二重発行がプロトコル上できない
-//     → 被害区分を種類に入れると、区分違いで何枚も発行できてしまうので入れない
-//   URI = "stage=<KARI|HON>;cat=<区分>;h=<元データのハッシュ>"
-//     → 仮認定か本認定か、被害区分、オラクル判定や模擬IDなど元データのハッシュ（個人情報は載せない）
-//   区分が変わったら「取り消し（CredentialDelete）→ 再発行」で更新する
+// Design:
+//   CredentialType = "RISAI:<disaster ID>"     e.g. RISAI:KUMA2026
+//     → only one credential can exist per (issuer, subject, type), so double issuance for one disaster is impossible at the protocol level
+//     → the damage category is NOT part of the type, otherwise several certificates with different categories could coexist
+//   URI = "stage=<KARI|HON>;cat=<category>;h=<hash of the source records>"
+//     → provisional (KARI) or final (HON), the category, and a hash of the oracle result / mock ID check (no personal data)
+//   When the category changes, update by delete (CredentialDelete) → re-issue
 import {
   convertStringToHex,
   convertHexToString,
@@ -18,13 +18,13 @@ import {
   type TxResponse,
 } from "xrpl";
 
-export type Stage = "KARI" | "HON"; // 仮認定 / 本認定
+export type Stage = "KARI" | "HON"; // provisional / final
 
 export interface RisaiInfo {
   disasterId: string;
   stage: Stage;
   category: string;  // ZENKAI / DAIKIBO / CHUKIBO / HANKAI / ICHIBU
-  dataHash: string;  // 元データのハッシュ（16進の先頭16文字程度で十分）
+  dataHash: string;  // hash of the source records (the first ~16 hex chars are enough)
 }
 
 export interface CredentialView extends RisaiInfo {
@@ -56,7 +56,7 @@ export function resultCode(res: TxResponse): string {
   return typeof meta === "object" && meta ? meta.TransactionResult : "unknown";
 }
 
-// 自治体が発行する
+// issued by the municipality
 export async function issueRisai(client: Client, municipal: Wallet, subject: string, info: RisaiInfo, expiration?: number) {
   const tx: CredentialCreate = {
     TransactionType: "CredentialCreate",
@@ -69,7 +69,7 @@ export async function issueRisai(client: Client, municipal: Wallet, subject: str
   return client.submitAndWait(tx, { wallet: municipal, autofill: true });
 }
 
-// 被災者が受け取りを承認する（承認するまで有効にならない）
+// the victim accepts it (it is not valid until accepted)
 export async function acceptRisai(client: Client, victim: Wallet, issuer: string, disasterId: string) {
   const tx: CredentialAccept = {
     TransactionType: "CredentialAccept",
@@ -80,7 +80,7 @@ export async function acceptRisai(client: Client, victim: Wallet, issuer: string
   return client.submitAndWait(tx, { wallet: victim, autofill: true });
 }
 
-// 自治体が取り消す（区分の更新や不正発覚時）
+// revoked by the municipality (category update or fraud)
 export async function revokeRisai(client: Client, municipal: Wallet, subject: string, disasterId: string) {
   const tx: CredentialDelete = {
     TransactionType: "CredentialDelete",
@@ -91,12 +91,12 @@ export async function revokeRisai(client: Client, municipal: Wallet, subject: st
   return client.submitAndWait(tx, { wallet: municipal, autofill: true });
 }
 
-// ある口座が持っている罹災証明を、チェーンから直接読んで一覧にする
+// list an account's damage certificates, read directly from the chain
 export async function listRisai(client: Client, subject: string): Promise<CredentialView[]> {
   const res = await client.request({ command: "account_objects", account: subject, type: "credential" });
   const out: CredentialView[] = [];
   for (const o of res.result.account_objects as any[]) {
-    if (o.Subject !== subject) continue; // 自分が発行者のものは除く
+    if (o.Subject !== subject) continue; // skip the ones we issued ourselves
     const info = decode(o.CredentialType, o.URI);
     if (!info) continue;
     out.push({
@@ -110,7 +110,7 @@ export async function listRisai(client: Client, subject: string): Promise<Creden
   return out;
 }
 
-// 給付の前に呼ぶ確認：「この発行者が出した、この災害の、承認済み・期限内の罹災証明があるか」
+// call before any payout: "does this subject hold an accepted, unexpired certificate for this disaster from this issuer?"
 export async function verifyRisai(client: Client, subject: string, issuer: string, disasterId: string) {
   const list = await listRisai(client, subject);
   const c = list.find((x) => x.issuer === issuer && x.disasterId === disasterId);

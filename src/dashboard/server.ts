@@ -1,14 +1,14 @@
-// ダッシュボード（ドナー・管理者向け）
+// Dashboard (for donors and the municipality)
 //   npm run dashboard → http://localhost:8080
 //
-//   表示するもの：
-//     - プログラム（国・県・市・海外NGO）ごとの プール残高 / 給付済み / エスクロー中 / 返還済み
-//     - エスクロー1件ずつの状態（未請求なら期限までの残り時間）と、エクスプローラーへのリンク
-//     - 受給資格の判定結果、ゾーン別の被害区分の地図、返還請求リスト
-//   管理者向けの操作：キーパーを実行（期限切れのエスクローを返還）
+//   Shows:
+//     - per program (national, prefecture, city, NGO): pool balance / paid / in escrow / returned
+//     - every escrow's status (time left if unclaimed) with an explorer link
+//     - eligibility decisions, the per-zone damage map, the clawback list
+//   Admin action: run the keeper (return expired escrows)
 //
-//   残高はTestnetから直接読む。つながらないときは記録から計算した値を表示する（画面に「オフライン」と出る）。
-//   秘密の値（Fulfillment）はブラウザに送らない。
+//   Balances are read directly from Testnet. If offline, values computed from the records are shown (marked "offline").
+//   Escrow secrets (Fulfillment) are never sent to the browser.
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
